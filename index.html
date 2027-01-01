@@ -163,6 +163,7 @@ details.more{margin-top:10px}details.more>summary,.optics-detail>summary{cursor:
 
 /* ── 대화상자 */
 .dialog{display:none;position:fixed;inset:0;z-index:80;align-items:center;justify-content:center;padding:20px;background:#08080ab8;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}.dialog.open{display:flex}.dialog .box{width:min(840px,100%);max-height:calc(calc(var(--vh)*100) - 40px);overflow-y:auto;background:var(--ink2);border:1px solid #ffffff1a;border-radius:16px;padding:18px 20px 20px;box-shadow:0 30px 100px #000}.dialog .box.wide{width:min(1060px,100%);padding:0;overflow:hidden;display:flex;flex-direction:column}
+.dialog .box.small{width:min(420px,100%)}.dialog .box.small p{line-height:1.7}.dialog .box.small .note{margin-top:8px}.dialog .box.small .btn-row{margin-top:18px}
 .dlg-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.dlg-head h2{font-size:18px;font-weight:700;letter-spacing:-.01em}
 .export-grid{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px}.export-preview{display:flex;flex-direction:column;gap:6px}#snapimg{width:100%;max-height:52vh;object-fit:contain;border-radius:9px;background:#0c0c0d}.export-actions{display:flex;flex-direction:column;gap:6px}.xbtn{padding:10px 14px;border-radius:9px;background:var(--ink3);text-align:left;border:1px solid transparent}.xbtn:hover:not(:disabled){background:var(--ink4);border-color:var(--line2)}.xbtn b{display:block;font-size:13.5px;font-weight:600}.xbtn small{font-size:12px;color:var(--txt2)}
 .report-box{margin-top:14px}.report-box summary{cursor:pointer;color:var(--txt2)}#report{white-space:pre-wrap;background:var(--ink0);padding:14px;border-radius:9px;margin:9px 0 0;color:var(--txt2);font-size:12px;line-height:1.75;max-height:32vh;overflow:auto;overflow-wrap:anywhere}
@@ -206,6 +207,8 @@ html:is([data-layout=phone],[data-layout=land]) #btnMore{display:grid}
 html:is([data-layout=phone],[data-layout=land]) .ic{width:21px;height:21px}
 html:is([data-layout=phone],[data-layout=land]) .file-actions{display:none;position:fixed;z-index:60;top:calc(var(--header) + 4px);right:calc(8px + env(safe-area-inset-right));width:216px;flex-direction:column;align-items:stretch;gap:2px;padding:6px;border-radius:13px;background:var(--ink2);border:1px solid #ffffff1a;box-shadow:0 18px 60px #000c}
 html:is([data-layout=phone],[data-layout=land]) .file-actions.open{display:flex}
+html:is([data-layout=phone],[data-layout=land]) #btnReset{order:9;margin-top:4px;position:relative}
+html:is([data-layout=phone],[data-layout=land]) #btnReset::before{content:'';position:absolute;left:6px;right:6px;top:-3px;border-top:1px solid var(--line2)}
 html:is([data-layout=phone],[data-layout=land]) .file-actions .tbtn{justify-content:flex-start;min-height:46px;padding:8px 13px;border:0;font-size:15px;gap:12px}
 html:is([data-layout=phone],[data-layout=land]) .file-actions .tbtn.primary{background:transparent;color:var(--txt)}
 html:is([data-layout=phone],[data-layout=land]) #btnPublish{margin:0}
@@ -390,6 +393,7 @@ html:is([data-layout=phone],[data-layout=land]) .level .seg{flex:0 1 150px;width
   <symbol id="i-redo" viewBox="0 0 20 20"><path d="m13 4 4 4-4 4M17 8H8.500a4.500 4.500 0 0 0 0 9H12"/></symbol>
   <symbol id="i-open" viewBox="0 0 20 20"><path d="M2.500 15.500v-11h5l1.700 2h8.300v2M2.500 15.500l2.300-7h13.700l-2.300 7z"/></symbol>
   <symbol id="i-save" viewBox="0 0 20 20"><path d="M10 3v9M6.500 8.700 10 12.200l3.500-3.500M3.500 13v3.500h13V13"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 20 20"><path d="M4.600 7.200A6.300 6.300 0 1 1 3.700 10.600M4.300 3.300v4.200h4.200"/></symbol>
   <symbol id="i-link" viewBox="0 0 20 20"><path d="M8.300 11.700a3.200 3.200 0 0 0 4.500 0l3-3a3.200 3.200 0 0 0-4.500-4.500l-1 1M11.700 8.300a3.200 3.200 0 0 0-4.500 0l-3 3a3.200 3.200 0 0 0 4.500 4.500l1-1"/></symbol>
   <symbol id="i-export" viewBox="0 0 20 20"><path d="M10 12.500V3M6.500 6.300 10 2.800l3.500 3.500M3.500 10v6.500h13V10"/></symbol>
   <symbol id="i-ruler" viewBox="0 0 20 20"><path d="M2.800 13.200 13.200 2.800l4 4L6.800 17.200zM6 10l1.700 1.700M8.500 7.500 10.900 9.900M11 5l1.700 1.700"/></symbol>
@@ -429,6 +433,7 @@ html:is([data-layout=phone],[data-layout=land]) .level .seg{flex:0 1 150px;width
     <button type="button" class="icon-btn" id="btnMore" aria-label="파일 메뉴" aria-expanded="false" aria-controls="fileActions"><svg class="ic"><use href="#i-dots"/></svg></button>
     <div class="file-actions" id="fileActions">
       <small id="mobileSaveStatus">저장 준비</small>
+      <button class="tbtn ghost" id="btnReset" aria-label="전체 초기화" aria-haspopup="dialog" data-tip="모두 지우고 처음 장면으로"><svg class="ic"><use href="#i-reset"/></svg><span class="file-label">초기화</span></button>
       <button class="tbtn ghost" id="btnLoad" aria-label="장면 불러오기" data-tip="저장한 장면 파일(JSON) 열기"><svg class="ic"><use href="#i-open"/></svg><span class="file-label">열기</span></button>
       <button class="tbtn ghost" id="btnSave" aria-label="장면 파일로 저장" data-tip="장면을 파일(JSON)로 저장"><svg class="ic"><use href="#i-save"/></svg><span class="file-label">저장</span></button>
       <button class="tbtn ghost" id="btnShare" aria-label="링크로 공유" data-tip="이 장면이 담긴 링크 복사"><svg class="ic"><use href="#i-link"/></svg><span class="file-label">링크</span></button>
@@ -531,6 +536,12 @@ html:is([data-layout=phone],[data-layout=land]) .level .seg{flex:0 1 150px;width
 </div>
 
 <div id="quickDialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="quickTitle"><div class="box wide"></div></div>
+<div id="resetDialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="resetTitle" aria-describedby="resetText"><div class="box small">
+  <header class="dlg-head"><h2 id="resetTitle">전체 초기화</h2></header>
+  <p id="resetText">놓은 장비와 벽, 사람, 조명, 연무, 치수선, 저장한 시점을 모두 지우고 처음 장면으로 돌아갑니다.</p>
+  <p class="note">화질 같은 이 기기의 설정은 그대로 둡니다. 초기화한 뒤에도 실행 취소로 되돌릴 수 있습니다.</p>
+  <div class="btn-row"><button type="button" class="tbtn" id="resetCancel">취소</button><button type="button" class="tbtn primary" id="resetGo">초기화</button></div>
+</div></div>
 <div id="helpDialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="box"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -1817,15 +1828,17 @@ function renderView(now){
   if(fx.finished&&!overlay&&!liveHaze)return false;
   const kind=busy?'motion':'still',set=fxSetFor(kind);
   if(fx.lastKind!==kind){fx.lastKind=kind;fx.n=0;}
-  const timed=!fx.finished&&speedSample(set,!moved&&!fogState.prefill);if(timed)finishGPU();const start=performance.now();
-  if(!fx.finished){
-    fxDraw(set,fx.n,level,{liveHaze});
-    fx.n++;if(fx.n>=level.still)fx.finished=true;
-  }else if(liveHaze){
-    fx.noise++;redrawHaze(set,level);
+  const timed=!fx.finished&&speedSample(set,!moved&&!fogState.prefill),batch=timed?speedBatch():1;if(timed)finishGPU();const start=performance.now();
+  for(let i=0;i<batch;i++){
+    if(!fx.finished){
+      fxDraw(set,fx.n,level,{liveHaze});
+      fx.n++;if(fx.n>=level.still)fx.finished=true;
+    }else if(liveHaze){
+      fx.noise++;redrawHaze(set,level);
+    }
+    fxPresent(set,level);
   }
-  fxPresent(set,level);
-  if(timed){finishGPU();noteSpeed(set,performance.now()-start);}
+  if(timed){finishGPU();noteSpeed(set,(performance.now()-start)/batch);}
   return true;
 }
 /* 다듬기가 끝난 장면은 그대로 두고 흐르는 연무만 다시 그림 */
@@ -2279,7 +2292,9 @@ const scaleCost=s=>.22+.78*s*s;
 function speedTarget(){return 1000/renderQualityPreset().fps*.86;}
 function sceneWeight(set){return set.fullW*set.fullH*(4+shared.uNum.value*2+shared.uStageLightCount.value*.6+bounce.count*.12+(shared.uFogOn.value>.5?5:0));}
 function finishGPU(){const gl=renderer.getContext();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,speed.pixel);}
-/* 이번 장의 시간을 잴지: 시점이 멈춰 있고, 셰이더 준비가 끝난 뒤 세 장만 */
+/* 쉬던 그래픽카드는 느린 속도로 깨어나서 한 장씩 재면 실제보다 두 배 가까이 길게 나옴 → 빠른 기기는 네 장을 이어 그려 평균을 냄 */
+function speedBatch(){const first=speed.times[0];return first!==undefined&&first<40?4:1;}
+/* 이번 장의 시간을 잴지: 시점이 멈춰 있고, 셰이더 준비가 끝난 뒤 세 번만 */
 function speedSample(set,still){
   const size=renderer.getDrawingBufferSize(new THREE.Vector2());set.fullW=size.x;set.fullH=size.y;
   const key=[size.x,size.y,qualityKey(),shared.uNum.value,shared.uStageLightCount.value,bounce.count>>3,shared.uFogOn.value>.5,stage.venue].join();
@@ -2288,7 +2303,7 @@ function speedSample(set,still){
 }
 function noteSpeed(set,ms){
   speed.times.push(ms/scaleCost(set.w/set.fullW));if(speed.times.length<3)return;
-  speed.cost=Math.min(...speed.times);chooseQuality(set);
+  speed.cost=Math.min(...speed.times)*.87;chooseQuality(set);   // 그래도 남는 깨어나는 시간만큼 빼 줌
 }
 function chooseQuality(set){
   const target=speedTarget(),at=AUTO_LEVELS.indexOf(quality.auto),weight=sceneWeight(set);
@@ -2305,14 +2320,16 @@ function setAutoLevel(level){quality.auto=level;updateQualityReadout();rememberS
 function rememberSpeed(){const s=ui.speed;if(s&&s.gpu===speed.gpu&&s.level===quality.auto)return;ui.speed={gpu:speed.gpu,level:quality.auto};saveUI();}
 function setMotionScale(s){fx.motionScale=s;fx.calm=0;}
 /* 계속 움직이는 동안의 안전장치: 잰 값보다 실제가 느려지면(발열, 다른 앱) 해상도를 낮추고 다시 잽니다. */
+let rafLast=0,rafRest=1000/60;   // 아무것도 안 그릴 때 화면이 갱신되는 간격 (저전력 모드나 뒤로 간 창은 30Hz 이하)
+function noteRefresh(now,drew){const gap=now-rafLast;rafLast=now;if(!drew&&gap>4&&gap<120)rafRest+=(gap-rafRest)*.1;}
 function adaptMotionScale(now,every){
   const gap=now-fx.lastFrame;fx.lastFrame=now;
   if(gap<=0||gap>1500){fx.frameTimes.length=0;return;}
   fx.frameTimes.push(gap);if(fx.frameTimes.length<24)return;
-  const median=fx.frameTimes.slice().sort((a,b)=>a-b)[12],budget=Math.max(1000/renderQualityPreset().fps,every),i=Math.max(0,SCALE_STEPS.findIndex(s=>s>=fx.motionScale-.01)),predicted=speed.cost*scaleCost(fx.motionScale);
+  const median=fx.frameTimes.slice().sort((a,b)=>a-b)[12],budget=Math.max(1000/renderQualityPreset().fps,every,rafRest*.97),i=Math.max(0,SCALE_STEPS.findIndex(s=>s>=fx.motionScale-.01)),predicted=speed.cost*scaleCost(fx.motionScale);
   fx.frameTimes.length=0;
   if(median>budget*1.7){
-    if(speed.cost&&predicted<median*.45){speed.key='';return;}   // 그래픽카드가 원인이 아닐 수 있음 (저전력 모드 등) → 다시 재서 판단
+    if(speed.cost&&predicted<median*.35){speed.key='';return;}   // 그래픽카드가 원인이 아닐 수 있음 → 다시 재서 판단
     if(i>0)setMotionScale(SCALE_STEPS[i-1]);
   }else if(median<budget*1.12&&i<SCALE_STEPS.length-1&&(!speed.cost||speed.cost*scaleCost(SCALE_STEPS[i+1])<speedTarget()*1.5)){fx.calm=(fx.calm||0)+1;if(fx.calm>6)setMotionScale(SCALE_STEPS[i+1]);}
   else fx.calm=0;
@@ -9761,7 +9778,17 @@ function replaceScene(build){
   restoreMeasurements({unit:measure.unit,items:[]});renderLightingCues();renderViews();syncSceneTitle();syncShadowBtn();exposureSettled=false;
   showPreset(homeView());
 }
-function newScene(){replaceScene(()=>{resetStage();updateStage();startScene();});}
+function newScene(){replaceScene(()=>{resetStage();shared.uTargetLux.value=150;updateStage();startScene();});updateLegend();}
+/* 전체 초기화: 처음 열었을 때의 장면으로. 화질이나 간편·상세처럼 이 기기에 저장한 설정은 그대로 둠 */
+function resetAll(){
+  cancelAllPendingLiveCapture();cancelModelImport();cancelAllPendingBridge();cancelPlacementPick();settleLightingCue(true);
+  if(measure.on)btnMeasure.click();setLibrary(null);closeFloats();if(isMobile())setSheet('');
+  document.querySelector('#viewModes button[data-m="0"]').click();setBlendView(false);
+  newScene();toast('처음 장면으로 초기화했습니다. 실행 취소를 누르면 이전 작업으로 돌아갑니다.',6000);
+}
+{const dialog=document.getElementById('resetDialog'),cancel=document.getElementById('resetCancel');
+  document.getElementById('btnReset').onclick=()=>openDialog(dialog,cancel);cancel.onclick=()=>closeDialog(dialog);
+  document.getElementById('resetGo').onclick=()=>{closeDialog(dialog,true);resetAll();};}
 const modelNamed=name=>PROJ_LIB.find(m=>m.name===name)||PROJ_LIB[0];
 function put(kind,name,props,height){const o=addSurface(kind,name,height);Object.assign(o.params,props);rebuild(o);return o;}
 function lamp(kind,props,aim){
@@ -9860,8 +9887,9 @@ function updateBeamOutlines(){
   objects.forEach(o=>{if(o.type!=='proj')return;o.frust.visible=o.params.on&&!presenting;updateBeamOutline(o);});
 }
 let loopRevision=-1;const loopCamera=new THREE.Matrix4();
+let loopDrew=false;
 function loop(now=performance.now()){
-  requestAnimationFrame(loop);
+  requestAnimationFrame(loop);noteRefresh(now,loopDrew);
   if(!shouldRenderQualityFrame(now))return;
   stepLightingCue(now);stepCamAnim();stepOrbit(now);
   pushUniforms();updateLEDVideos();syncAtlasTarget();frame++;
@@ -9875,7 +9903,7 @@ function loop(now=performance.now()){
     if(frame%6===0)updateHUD();else hudStale=true;
   }else if(hudStale||frame%40===0){hudStale=false;updateHUD();}
   if(selected?.type==='proj')updateFogProbe(now);
-  countQualityRender(now,renderView(now));
+  loopDrew=renderView(now);countQualityRender(now,loopDrew);
 }
 
 /* ---------- 시작 ---------- */
