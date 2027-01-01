@@ -82,6 +82,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:
 .search-status{font-size:12px;color:var(--txt3);margin:2px 2px 8px}.search-empty{padding:18px 4px;color:var(--txt2);line-height:1.7}
 .libgrid{display:grid;grid-template-columns:1fr;gap:6px}.libitem{display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px 8px 8px;border-radius:10px;background:var(--ink3);border:1px solid transparent;text-align:left;cursor:pointer}.libitem:hover{background:#323237;border-color:var(--line2)}
 .libitem .thumb{width:84px;height:60px;border-radius:7px;flex:none;background:#3a3a3f center/contain no-repeat}.libitem .t{display:block;font-size:13px;font-weight:600;line-height:1.35}.libitem .s{display:block;font-size:12px;color:var(--txt2);line-height:1.5;margin-top:2px}.libitem .s em{font-style:normal;color:var(--txt3)}
+.lib-sub{margin:22px 2px 9px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;font-weight:700;scroll-margin-top:8px}
 .lib-note{margin:14px 2px 0;font-size:12px;color:var(--txt3);line-height:1.65}
 .human-create{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}.human-create h3{font-size:13px}.human-create label{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--txt2)}.human-create select,.human-create input{width:158px}.human-create p{font-size:12px;color:var(--txt3)}.human-create .human-error{color:var(--bad)}.human-create .human-error:empty{display:none}
 
@@ -376,6 +377,7 @@ html:is([data-layout=phone],[data-layout=land]) .level .seg{flex:0 1 150px;width
   <symbol id="i-led" viewBox="0 0 20 20"><path d="M3 4.500h14v10H3zM7.700 4.500v10M12.300 4.500v10M3 9.500h14M7 17h6"/></symbol>
   <symbol id="i-person" viewBox="0 0 20 20"><circle cx="10" cy="4.700" r="2.200"/><path d="M10 7.500v5M6.300 9h7.400M10 12.500l-2.700 4.700M10 12.500l2.700 4.700"/></symbol>
   <symbol id="i-light" viewBox="0 0 20 20"><path d="M7 2.500h6M10 2.500v2.200M6.500 4.700h7l1 5h-9zM6 12.200l-1.800 5M10 12.200v5M14 12.200l1.800 5"/></symbol>
+  <symbol id="i-fog" viewBox="0 0 20 20"><path d="M5.800 10.800a3.100 3.100 0 0 1 .5-6.100 4.200 4.200 0 0 1 8 1 2.600 2.600 0 0 1-.1 5.100zM3.500 13.800h9M7.500 16.600h9"/></symbol>
   <symbol id="i-room" viewBox="0 0 20 20"><path d="M2.500 3.500h15v13h-15zM6 6.500h8v6H6zM2.500 3.500 6 6.500M17.500 3.500 14 6.500M2.500 16.500 6 12.500M17.500 16.500 14 12.500"/></symbol>
   <symbol id="i-floor" viewBox="0 0 20 20"><path d="M5.500 6h9l3 8.500h-15zM4 10.200h12M10 6v8.500"/></symbol>
   <symbol id="i-eye" viewBox="0 0 20 20"><path d="M2 10s2.900-5 8-5 8 5 8 5-2.900 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.300"/></symbol>
@@ -1050,7 +1052,7 @@ const stage = {
   lightShadowQuality:'medium', // 무대 조명 그림자 품질
   renderQuality:'standard',wallLocked:false,floorLocked:false,capSize:'1920x1200',
   // 화면 연출 (보이는 모습만 바꾸며 조도·거리 계산에는 영향 없음)
-  haze:40, hazeFlow:true,       // 연무 농도(%) · 흐름
+  haze:40, hazeFlow:true, airflow:30,   // 연무 농도(%) · 흐름 · 공기 흐름(%)
   workLight:42,                 // 작업등(%)
   exposure:0, autoExposure:true,// 노출 보정(EV) · 자동
   glow:50,                      // 빛 번짐(%)
@@ -1144,13 +1146,28 @@ function stepOrbit(now){
 snapCamera();
 
 /* ---------- 공유 셰이더 유니폼 ---------- */
+/* ---------- 화면 취향 저장 (장면과 별개) ---------- */
+const UI_KEY='projsim_ui_v1';
+const ui=(()=>{try{return JSON.parse(localStorage.getItem(UI_KEY))||{};}catch(_){return {};}})();
+function saveUI(){try{localStorage.setItem(UI_KEY,JSON.stringify(ui));}catch(_){/* 저장이 막혀도 기능에는 지장 없음 */}}
+
 /* ---------- 영상 화질 · 실제 표시 해상도 · 렌더 성능 ---------- */
 const RENDER_QUALITIES=Object.freeze({
-  fast:{label:'빠름',edge:768,pixels:4*1024*1024,dpr:1,fps:30},
-  standard:{label:'표준',edge:1536,pixels:12*1024*1024,dpr:1.5,fps:60},
-  high:{label:'고화질',edge:2048,pixels:32*1024*1024,dpr:2,fps:60}
+  mini:{label:'아주 가볍게',edge:768,pixels:4*1024*1024,dpr:1.25,fps:30,led:512,shadow:1024},      // 아래 둘은 자동일 때만 씀
+  lite:{label:'가볍게',edge:1024,pixels:8*1024*1024,dpr:1.5,fps:60,led:1024,shadow:1024},
+  fast:{label:'빠름',edge:768,pixels:4*1024*1024,dpr:1,fps:30,led:512,shadow:1024},
+  standard:{label:'표준',edge:1536,pixels:12*1024*1024,dpr:1.5,fps:60,led:1024,shadow:2048},
+  high:{label:'고화질',edge:2048,pixels:32*1024*1024,dpr:2,fps:60,led:1536,shadow:2048}
 });
-function renderQualityPreset(key=stage.renderQuality){return RENDER_QUALITIES[key]||RENDER_QUALITIES.standard;}
+/* 고른 화질은 장면이 아니라 이 기기에 저장합니다. '자동'일 때 실제로 쓰는 단계는 03f가 속도를 재서 정합니다. */
+const QUALITY_CHOICES=[['auto','자동'],['fast','빠름'],['standard','표준'],['high','고화질']];
+const quality={choice:QUALITY_CHOICES.some(c=>c[0]===ui.quality)?ui.quality:'auto',auto:'standard'};
+function qualityKey(){return quality.choice==='auto'?quality.auto:quality.choice;}
+function setQuality(choice){
+  quality.choice=choice;ui.quality=choice;saveUI();stage.renderQuality=choice==='auto'?'standard':choice;   // 파일에는 예전 버전도 읽는 이름으로
+  applyRenderQuality();ensureContentAtlas(activeProjectors());updateQualityReadout();
+}
+function renderQualityPreset(key=qualityKey()){return RENDER_QUALITIES[key]||RENDER_QUALITIES.standard;}
 function contentAtlasPlan(act,key,maxTextureSize){
   const q=renderQualityPreset(key),n=Math.max(1,Math.min(MAXP,act.length));
   const cols=n===1?1:n<=4?2:Math.ceil(n/2),rows=Math.ceil(n/cols);
@@ -1175,22 +1192,24 @@ function newContentAtlasTexture(){
   return texture;
 }
 let atlasTex=newContentAtlasTexture(),atlasSerial=0;
-function touchContentAtlas(){atlasTex.needsUpdate=true;atlasSerial++;invalidateView();}
+function touchContentAtlas(){if(!gpuTiles){atlasTex.needsUpdate=true;atlasSerial++;}invalidateView();}
 const tileOwner=new Array(MAXP).fill(null),tileFrame=new Array(MAXP).fill(null);
 let atlasLayout={cols:1,rows:1,tileW:64,tileH:64,width:64,height:64,limited:false,reason:''};
 const qualityRuntime={key:'',lastRender:null,fpsStart:null,frames:0,fps:null,idle:false};
 function ensureContentAtlas(act){
-  const plan=contentAtlasPlan(act,stage.renderQuality,renderer.capabilities.maxTextureSize);
+  const plan=contentAtlasPlan(act,qualityKey(),renderer.capabilities.maxTextureSize);
   const resized=plan.width!==atlasLayout.width||plan.height!==atlasLayout.height;
   const changed=resized||plan.cols!==atlasLayout.cols||plan.rows!==atlasLayout.rows;
   if(changed){
-    if(resized){
+    if(resized&&!gpuTiles){
       // Three.js textures are recreated when dimensions change after an upload.
       atlasTex.dispose();atlasCanvas.width=plan.width;atlasCanvas.height=plan.height;
       atlasTex=newContentAtlasTexture();
     }
-    atlasCtx.fillStyle='#000';atlasCtx.fillRect(0,0,plan.width,plan.height);
-    atlasCtx.imageSmoothingEnabled=true;atlasCtx.imageSmoothingQuality='high';
+    if(!gpuTiles){
+      atlasCtx.fillStyle='#000';atlasCtx.fillRect(0,0,plan.width,plan.height);
+      atlasCtx.imageSmoothingEnabled=true;atlasCtx.imageSmoothingQuality='high';
+    }
     tileOwner.fill(null);tileFrame.fill(null);touchContentAtlas();
   }
   atlasLayout=plan;
@@ -1212,7 +1231,8 @@ function atlasTileRect(i){
   const tw=atlasLayout.tileW,th=atlasLayout.tileH;
   return [(i%atlasLayout.cols)*tw,Math.floor(i/atlasLayout.cols)*th,tw,th];
 }
-function drawContentTile(i,src,frameAR,crop,orientation){
+function drawContentTile(i,src,frameAR,crop,orientation,token){
+  if(gpuTiles)return queueContentTile(i,src,frameAR,crop,orientation,token);
   const fw=src.videoWidth||src.naturalWidth||0,fh=src.videoHeight||src.naturalHeight||0;
   if(!fw||!fh)return false;
   const cr=crop||{x:0,y:0,w:1,h:1},sx=cr.x*fw,sy=cr.y*fh,sw=Math.max(1,cr.w*fw),sh=Math.max(1,cr.h*fh);
@@ -1246,12 +1266,12 @@ function updateProjectorContentTile(o,i){
   const ar=o.params.resW/o.params.resH,src=c.el,fw=src.videoWidth||src.naturalWidth||0,fh=src.videoHeight||src.naturalHeight||0;
   const mirror=!!o.params.rearFlip,key=o.id+':'+c.ver+':'+ar+':'+fw+'x'+fh+':'+mirror,token=contentFrameToken(c);
   if(tileOwner[i]!==key||tileFrame[i]!==token){
-    if(drawContentTile(i,src,ar,c.crop,mirror?{flipX:!c.flipX,flipY:c.flipY}:c)){tileOwner[i]=key;tileFrame[i]=token;}
+    if(drawContentTile(i,src,ar,c.crop,mirror?{flipX:!c.flipX,flipY:c.flipY}:c,token)){tileOwner[i]=key;tileFrame[i]=token;}
   }
   shared.uHasC.value[i]=tileOwner[i]===key?1:0;
 }
 function applyRenderQuality(){
-  const q=renderQualityPreset(),key=stage.renderQuality||'standard';
+  const q=renderQualityPreset(),key=qualityKey();
   const ratio=Math.min(Number(devicePixelRatio)||1,q.dpr),signature=key+':'+ratio;
   if(qualityRuntime.key===signature)return;
   qualityRuntime.key=signature;qualityRuntime.lastRender=null;qualityRuntime.fpsStart=null;qualityRuntime.frames=0;qualityRuntime.fps=null;
@@ -1282,18 +1302,15 @@ function countQualityRender(now,drawn=true){
 function qualityCaption(){
   const q=renderQualityPreset();
   const fps=qualityRuntime.idle?'정지 화면 · 다듬기 완료':qualityRuntime.fps===null?'측정 중':'실제 '+qualityRuntime.fps.toFixed(0)+' fps / 목표 '+q.fps+' fps';
-  return q.label+' · '+fps;
+  return (quality.choice==='auto'?'자동 · 지금 ':'')+q.label+' · '+fps;
 }
 function appendRenderQualityControls(root){
   const section=document.createElement('div');section.className='sec render-quality-panel';section.id='renderQualityPanel';section.dataset.panelTitle='화질 · 성능';
-  const options=['fast','standard','high'];
-  section.appendChild(segRow('화질',['빠름','표준','고화질'],Math.max(0,options.indexOf(stage.renderQuality)),index=>{
-    flushHistory();stage.renderQuality=options[index];applyRenderQuality();ensureContentAtlas(activeProjectors());commitHistory();updateQualityReadout();
-  }));
+  section.appendChild(segRow('화질',QUALITY_CHOICES.map(c=>c[1]),QUALITY_CHOICES.findIndex(c=>c[0]===quality.choice),index=>setQuality(QUALITY_CHOICES[index][0])));
   const status=document.createElement('p');status.id='renderQualityStatus';status.className='note strong';status.setAttribute('role','status');
   const list=document.createElement('div');list.id='renderQualitySources';list.className='note';
   const note=document.createElement('p');note.className='note';
-  note.textContent='빠름은 반사·음영을 줄이고 30fps로 그립니다. 고화질은 영상을 최대 2048px로 표시하고 메모리를 더 씁니다. 화면이 멈추면 어떤 화질이든 자동으로 더 곱게 다듬은 뒤 그리기를 쉽니다.';
+  note.textContent='자동은 이 기기의 속도를 재서 끊기지 않는 화질을 고릅니다. 빠름은 반사·음영을 줄이고 30fps로 그립니다. 고화질은 영상을 최대 2048px로 표시하고 메모리를 더 씁니다. 화면이 멈추면 어떤 화질이든 더 곱게 다듬은 뒤 그리기를 쉽니다. 고른 화질은 이 기기에만 저장됩니다.';
   section.append(status,list,note);root.appendChild(section);updateQualityReadout();return section;
 }
 function appendProjectedResolutionReadout(root,o){
@@ -1311,7 +1328,7 @@ function updateQualityReadout(){
   const status=document.getElementById('renderQualityStatus');
   if(status)status.textContent=qualityCaption()+(atlasLayout.limited?' · '+atlasLayout.reason+'로 표시 해상도가 제한됩니다.':'');
   const button=document.getElementById('btnQuality');
-  if(button){const label=button.querySelector('.dk-l')||button;const text='화질 '+renderQualityPreset().label;if(label.textContent!==text)label.textContent=text;}
+  if(button){const label=button.querySelector('.dk-l')||button;const text='화질 '+(quality.choice==='auto'?'자동':renderQualityPreset().label);if(label.textContent!==text)label.textContent=text;}
   const sources=document.getElementById('renderQualitySources');
   if(sources){
     sources.replaceChildren();
@@ -1352,7 +1369,9 @@ const shared = {
   uWork:{value:.35},        // 작업등
   uAo:{value:null}, uAoOn:{value:0}, uInvRes:{value:new THREE.Vector2(1,1)},
   uReflect:{value:null}, uReflectOn:{value:0}, uReflectVP:{value:new THREE.Matrix4()}, uReflectTexel:{value:new THREE.Vector2(1,1)},
-  uBounce:{value:null}, uBounceCount:{value:0},
+  uBounce:{value:null}, uBounceCount:{value:0}, uBounceRows:{value:4}, uNear:{value:1},
+  uGI:{value:null}, uGIOn:{value:0}, uGIMin:{value:new THREE.Vector3()}, uGISize:{value:new THREE.Vector3(1,1,1)}, uGIGrid:{value:new THREE.Vector3(1,1,1)},
+  uFogOn:{value:0}, uFogRoom:{value:0}, uFogLight:{value:null}, uFogMin:{value:new THREE.Vector3()}, uFogMax:{value:new THREE.Vector3(1,1,1)},
   uDirect:{value:0},        // 후처리를 못 쓰는 기기에서 셰이더가 직접 톤매핑
   uAlphaHeight:{value:0},   // 반사용으로 그릴 때 알파에 높이를 기록
   uFrame:{value:0}, uTime:{value:0},
@@ -1369,7 +1388,7 @@ const depthMat = new THREE.MeshDepthMaterial({
 let shadowDirty = true, shadowSig = '', shadowSerial = 0;
 function projectorShadowPlan(count){
   const cols=count<=1?1:count<=4?2:4, rows=count<=2?1:2;
-  const want=SHADOW_SMALL||stage.renderQuality==='fast'?1024:count<=4?2048:1024;
+  const want=SHADOW_SMALL?1024:count<=4?renderQualityPreset().shadow:1024;
   const max=renderer.capabilities.maxTextureSize;
   const tile=Math.max(256,Math.min(want,Math.floor(max/cols),Math.floor(max/rows)));
   return {cols,rows,tile};
@@ -1447,13 +1466,15 @@ const fxCaps = (()=>{
   return caps;
 })();
 
-/* 화질 단계별 효과. dynamicScale은 느린 기기에서 움직이는 동안만 해상도를 낮춥니다. */
+/* 화질 단계별 효과. near가 false면 튕긴 빛을 픽셀마다 계산하지 않고 방 안 격자에서만 읽습니다. */
 const FX_LEVELS = Object.freeze({
-  fast:    {samples:2,half:.5,ao:0, reflect:0,  steps:8, bloom:4,still:12,shadowTaps:1},
-  standard:{samples:4,half:.5,ao:8, reflect:.5, steps:12,bloom:5,still:28,shadowTaps:1},
-  high:    {samples:4,half:.5,ao:12,reflect:.75,steps:20,bloom:6,still:48,shadowTaps:1},
+  mini:    {samples:0,half:.4,ao:0, reflect:0,  steps:6, bloom:3,still:10,near:false,flow:false,fog:{cell:.36,max:40,tall:16,march:12,taps:2,prefill:2}},
+  lite:    {samples:2,half:.5,ao:0, reflect:.35,steps:8, bloom:4,still:20,near:false,flow:true, fog:{cell:.30,max:52,tall:20,march:16,taps:3,prefill:3}},
+  fast:    {samples:2,half:.5,ao:0, reflect:0,  steps:8, bloom:4,still:12,near:true,flow:false,fog:{cell:.30,max:52,tall:20,march:16,taps:3,prefill:3}},
+  standard:{samples:4,half:.5,ao:8, reflect:.5, steps:12,bloom:5,still:28,near:true,flow:true,fog:{cell:.24,max:72,tall:28,march:24,taps:4,prefill:5}},
+  high:    {samples:4,half:.5,ao:12,reflect:.75,steps:20,bloom:6,still:48,near:true,flow:true,fog:{cell:.22,max:84,tall:30,march:32,taps:6,prefill:5}},
 });
-function fxLevel(){ return FX_LEVELS[stage.renderQuality]||FX_LEVELS.standard; }
+function fxLevel(){ return FX_LEVELS[qualityKey()]||FX_LEVELS.standard; }
 
 const GLSL_COMMON = `
 #define PI 3.14159265
@@ -1595,22 +1616,10 @@ void main(){
 
 const maskMaterial = new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,depthTest:false,depthWrite:false});
 
-// 2D 캔버스에 그린 콘텐츠를 선형 색 + 밉맵 텍스처로 변환 (작게 보여도 선이 깨지지 않음)
-const atlasBlitMaterial = fsMaterial(`uniform sampler2D tColor; void main(){ gl_FragColor=vec4(toLinear(texture2D(tColor,vUv).rgb),1.0); }`,{tColor:{value:null}});
-let atlasRT=null,atlasRTSerial=-1;
+// 투사 영상을 모아 둔 텍스처: 선형 색 + 밉맵 (작게 보여도 선이 깨지지 않음)
+let atlasRT=null;
 function syncAtlasTarget(){
-  if(!fxCaps.hdr){shared.uAtlas.value=atlasTex;return;}
-  const w=atlasCanvas.width,h=atlasCanvas.height;
-  if(!atlasRT||atlasRT.width!==w||atlasRT.height!==h){
-    if(atlasRT)atlasRT.dispose();
-    atlasRT=new THREE.WebGLRenderTarget(w,h,{format:THREE.RGBAFormat,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:true,depthBuffer:false,stencilBuffer:false});
-    atlasRT.texture.internalFormat='SRGB8_ALPHA8';atlasRTSerial=-1;
-    shared.uAtlas.value=atlasRT.texture;
-  }
-  if(atlasRTSerial!==atlasSerial){
-    atlasRTSerial=atlasSerial;atlasBlitMaterial.uniforms.tColor.value=atlasTex;
-    fsPass(atlasBlitMaterial,atlasRT);renderer.setRenderTarget(null);
-  }
+  if(gpuTiles)flushContentTiles();else shared.uAtlas.value=atlasTex;
 }
 
 /* ---------- 렌더 타깃 묶음 ---------- */
@@ -1619,6 +1628,7 @@ function fxTarget(w,h,o={}){
   const t=new Type(Math.max(1,w),Math.max(1,h),{format:THREE.RGBAFormat,type:o.type||THREE.HalfFloatType,minFilter:o.min||THREE.LinearFilter,magFilter:o.mag||THREE.LinearFilter,
     generateMipmaps:!!o.mips,depthBuffer:!!o.depth,stencilBuffer:false});
   if(o.samples)t.samples=o.samples;
+  if(o.depth)t.depthTexture=new THREE.DepthTexture(Math.max(1,w),Math.max(1,h),THREE.UnsignedIntType);   // 기본 16비트로는 겹쳐 놓인 바닥 두 장이 줄무늬로 섞임
   return t;
 }
 function createFxSet(w,h,level){
@@ -1644,7 +1654,7 @@ const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b);}r
 function fxSetFor(kind){
   const size=renderer.getDrawingBufferSize(new THREE.Vector2()),level=fxLevel();
   const scale=kind==='motion'?fx.motionScale:1,w=Math.max(2,Math.round(size.x*scale)),h=Math.max(2,Math.round(size.y*scale));
-  const key=[w,h,stage.renderQuality].join('x');
+  const key=[w,h,qualityKey()].join('x');
   if(!fx[kind]||fx[kind].key!==key){disposeFxSet(fx[kind]);fx[kind]=createFxSet(w,h,level);fx[kind].key=key;}
   return fx[kind];
 }
@@ -1716,7 +1726,8 @@ function fxDraw(set,n,level,options){
   shared.uAoOn.value=0;shared.uReflectOn.value=0;
   // 누적
   const acc=accumulateMaterial.uniforms;
-  acc.tColor.value=set.main.texture;acc.uWeight.value=1/(n+1);fsPass(accumulateMaterial,set.acc);
+  if(shared.uFogOn.value>.5&&!heat)drawFog(set,n,frame,level);
+  else{acc.tColor.value=set.main.texture;acc.uWeight.value=1/(n+1);fsPass(accumulateMaterial,set.acc);}
   // 5) 연무 속 빔
   const volume=!heat&&drawBeams(set,frame,level);
   if(volume){
@@ -1793,18 +1804,20 @@ function cameraMoved(){
 }
 function renderView(now){
   const size=renderer.getDrawingBufferSize(new THREE.Vector2());fxShared.uScreen.value.copy(size);
-  const moved=cameraMoved(),changed=moved||fx.revision!==viewRevision,overlay=fx.overlay!==overlayRevision;
+  const flowing=fx.ok&&stepFog(now),moved=cameraMoved(),edited=fx.revision!==viewRevision,changed=moved||flowing||edited,overlay=fx.overlay!==overlayRevision;
   if(!fx.ok){
     if(!changed&&!overlay)return false;
     fx.revision=viewRevision;fx.overlay=overlayRevision;drawDirect();return true;
   }
-  const level=fxLevel(),liveHaze=hazeAnimating(now);
-  if(changed){fx.revision=viewRevision;fx.n=0;fx.finished=false;fx.lastChange=now;adaptMotionScale(now);}
+  const level=fxLevel(),liveHaze=hazeAnimating(now),calm=flowing&&!moved&&!edited;   // calm = 연무만 흐르는 중
+  if(!changed&&!overlay&&fogState.active&&!fogState.prefill&&fogRunning(now))return false;   // 연무는 초당 30번만 그려도 충분
+  if(changed){fx.revision=viewRevision;fx.n=0;fx.finished=false;fx.lastChange=now;adaptMotionScale(now,calm?1000/30:0);}
   fx.overlay=overlayRevision;
-  const busy=now-fx.lastChange<110&&fx.motionScale<1;
+  const busy=now-fx.lastChange<110&&fx.motionScale<1&&!(calm&&speed.cost&&speed.cost<28);
   if(fx.finished&&!overlay&&!liveHaze)return false;
-  const set=fxSetFor(busy?'motion':'still');
-  if(fx.lastKind!==(busy?'motion':'still')){fx.lastKind=busy?'motion':'still';fx.n=0;}
+  const kind=busy?'motion':'still',set=fxSetFor(kind);
+  if(fx.lastKind!==kind){fx.lastKind=kind;fx.n=0;}
+  const timed=!fx.finished&&speedSample(set,!moved&&!fogState.prefill);if(timed)finishGPU();const start=performance.now();
   if(!fx.finished){
     fxDraw(set,fx.n,level,{liveHaze});
     fx.n++;if(fx.n>=level.still)fx.finished=true;
@@ -1812,6 +1825,7 @@ function renderView(now){
     fx.noise++;redrawHaze(set,level);
   }
   fxPresent(set,level);
+  if(timed){finishGPU();noteSpeed(set,performance.now()-start);}
   return true;
 }
 /* 다듬기가 끝난 장면은 그대로 두고 흐르는 연무만 다시 그림 */
@@ -1823,24 +1837,17 @@ function redrawHaze(set,level){
   }
   renderer.autoClear=auto;renderer.setRenderTarget(null);
 }
-/* 움직이는 동안 느리면 해상도를 단계적으로 낮추고, 여유가 생기면 되돌림 */
-function adaptMotionScale(now){
-  const gap=now-fx.lastFrame;fx.lastFrame=now;
-  if(gap<=0||gap>1500){fx.frameTimes.length=0;return;}
-  fx.frameTimes.push(gap);if(fx.frameTimes.length<24)return;
-  const sorted=fx.frameTimes.slice().sort((a,b)=>a-b),median=sorted[12],budget=1000/renderQualityPreset().fps;
-  fx.frameTimes.length=0;
-  if(median>budget*1.7&&fx.motionScale>.5)fx.motionScale=Math.max(.5,fx.motionScale*.8);
-  else if(median<budget*1.12&&fx.motionScale<1){fx.calm=(fx.calm||0)+1;if(fx.calm>6){fx.calm=0;fx.motionScale=Math.min(1,fx.motionScale*1.2);}}
-  else fx.calm=0;
-}
 /* 폰에서 다른 앱에 다녀오면 그래픽 메모리가 비워질 수 있음: 돌아왔을 때 그림자·영상까지 다시 만들어 그림 */
 renderer.domElement.addEventListener('webglcontextlost',e=>e.preventDefault());
 renderer.domElement.addEventListener('webglcontextrestored',()=>{
   setTimeout(()=>{
     fx.still=fx.motion=null;atlasRT=null;   // 예전 것은 이미 사라졌으므로 지우지 않고 새로 만듦
-    tileOwner.fill(null);tileFrame.fill(null);touchContentAtlas();shadowDirty=true;shadowSerial++;stageLightOccluders='';stageLightShadowSignature='';
+    makeEnvironment();thumbStage=null;
+    Object.assign(gi,{volume:null,color:null,first:null,even:null,odd:null,key:''});bounce.warm=false;bounce.revision=-1;
+    Object.assign(fogState,{a:null,b:null,light:null,key:'',dirty:true});Object.assign(fogProbe,{target:null,buffer:null,sync:null});if(fogState.active)fogState.prefill=26;
+    mediaTextures.clear();patternPad=null;tileOwner.fill(null);tileFrame.fill(null);touchContentAtlas();shadowDirty=true;shadowSerial++;stageLightOccluders='';stageLightShadowSignature='';
     fx.n=0;fx.finished=false;fx.lastKind='';fx.revision=-1;invalidateView();
+    objects.forEach(o=>{if(o.type==='led')o.mesh.material.map?.userData?.redraw?.();});
   },0);
 });
 // 입력이 들어오면 일단 다시 그릴 준비 (값 변경은 대부분 이 이벤트를 거칩니다)
@@ -1863,11 +1870,22 @@ const hazeNoiseTexture=(()=>{
   const t=new THREE.DataTexture3D(data,n,n,n);t.format=THREE.RedFormat;t.type=THREE.UnsignedByteType;
   t.minFilter=t.magFilter=THREE.LinearFilter;t.wrapS=t.wrapT=t.wrapR=THREE.RepeatWrapping;t.unpackAlignment=1;t.needsUpdate=true;return t;
 })();
+/* 연무 장비가 있을 때 (13d): 광원별 감쇠 지도에서 그 지점까지 남은 빛을 읽음 */
+const FOG_LIT=`uniform sampler2D uFogLight; uniform float uFogOn,uFogRoom; uniform vec3 uFogMin,uFogMax;
+float fogLit(int tile,vec2 uv,vec3 o,vec3 d,float a){ vec3 inv=1.0/(abs(d)+1e-5)*(step(vec3(0.0),d)*2.0-1.0),s=(uFogMin-o)*inv,e=(uFogMax-o)*inv,lo=min(s,e),hi=max(s,e);
+  float a0=max(0.0,max(lo.x,max(lo.y,lo.z))),a1=min(hi.x,min(hi.y,hi.z)),room=uFogRoom*length(d)*max(a,0.0); if(a1<=a0||a<=a0)return exp(-room); float f=min((a-a0)/(a1-a0),1.0)*4.0,i=float(tile);
+  vec4 t=TEXLOD(uFogLight,(vec2(mod(i,8.0),floor(i/8.0))+clamp(uv,0.013,0.987))/vec2(8.0,5.0),0.0);   // 프로젝터 8칸 + 조명 32칸
+  return exp(-room-(f<1.0?t.x*f:f<2.0?mix(t.x,t.y,f-1.0):f<3.0?mix(t.y,t.z,f-2.0):mix(t.z,t.w,f-3.0))); }
+// 시선 위의 연무 분포(10·50·90% 거리)를 직선으로 이어 거리 ↔ 누적량을 바꿈
+float fogDistance(vec4 v,float q){ float a=max(v.y-v.x,0.02),b=max(v.z-v.y,0.02); return max(0.05,q<0.1?v.x-a*0.25*(1.0-q*10.0):q<0.5?mix(v.x,v.y,(q-0.1)*2.5):q<0.9?mix(v.y,v.z,(q-0.5)*2.5):v.z+b*0.25*(q-0.9)*10.0); }
+float fogBefore(vec4 v,float t){ float a=max(v.y-v.x,0.02),b=max(v.z-v.y,0.02); return v.w*(t<v.x?0.1*clamp(1.0-(v.x-t)/(a*0.25),0.0,1.0):t<v.y?0.1+0.4*(t-v.x)/a:t<v.z?0.5+0.4*(t-v.y)/b:min(1.0,0.9+0.1*(t-v.z)/(b*0.25))); }
+`;
 const beamShared={
   tND:{value:null},uInvVol:{value:new THREE.Vector2()},uCamFwd:{value:new THREE.Vector3()},tNoise:{value:hazeNoiseTexture},
   uDrift:{value:new THREE.Vector3()},uSigma:{value:.02},uJitter:{value:0},uSteps:{value:12},uBoxMin:{value:new THREE.Vector3()},uBoxMax:{value:new THREE.Vector3()},
   uEref:shared.uEref,uMode:shared.uMode,uAtlas:shared.uAtlas,uAtlasGrid:shared.uAtlasGrid,uAtlasInset:shared.uAtlasInset,
   uShadow:shared.uShadow,uShadowGrid:shared.uShadowGrid,uShadowTexel:shared.uShadowTexel,uShadowOn:shared.uShadowOn,
+  tFogView:{value:null},uFogOn:shared.uFogOn,uFogRoom:shared.uFogRoom,uFogLight:shared.uFogLight,uFogMin:shared.uFogMin,uFogMax:shared.uFogMax,
 };
 const BEAM_VERT=`varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const BEAM_HEAD=`precision highp float; precision highp int; precision highp sampler3D;
@@ -1875,11 +1893,12 @@ ${GLSL_COMMON}
 varying vec3 vP;
 uniform sampler2D tND; uniform vec2 uInvVol; uniform vec3 uCamFwd; uniform sampler3D tNoise; uniform vec3 uDrift;
 uniform float uSigma,uJitter,uEref; uniform int uSteps; uniform vec3 uBoxMin,uBoxMax;
-uniform vec3 uPos,uFwd,uRight,uUp; uniform float uIndex;
+uniform vec3 uPos,uFwd,uRight,uUp; uniform float uIndex; uniform sampler2D tFogView;
+${FOG_LIT}
 float hg(float c,float g){ float k=1.0-g*g; return k/(12.566*pow(max(1.0+g*g-2.0*g*c,0.0001),1.5)); }
 float phase(float c){ return 0.66*hg(c,0.6)+0.34*hg(c,-0.12); }
 float haze(vec3 p){
-  float a=texture(tNoise,p*vec3(0.085,0.13,0.085)+uDrift).r,b=texture(tNoise,p*vec3(0.27,0.36,0.27)-uDrift*1.7).r;
+  float a=textureLod(tNoise,p*vec3(0.085,0.13,0.085)+uDrift,0.0).r,b=textureLod(tNoise,p*vec3(0.27,0.36,0.27)-uDrift*1.7,0.0).r;
   float floorFade=0.82+0.18*smoothstep(0.0,2.2,p.y);
   return (0.34+1.32*(a*0.68+b*0.32))*floorFade;
 }
@@ -1895,7 +1914,7 @@ const BEAM_MARCH=`
   // 광원에 가까운 쪽을 촘촘히 살피는 등각 표본추출
   vec3 toC=uPos-cameraPosition; float mid=dot(toC,dir),h=max(length(cameraPosition+dir*mid-uPos),0.03);
   float a0=atan((t0-mid)/h),a1=atan((t1-mid)/h);
-  float noise=fract(ign(gl_FragCoord.xy)+uJitter*0.618034);
+  float noise=fract(ign(gl_FragCoord.xy)+uJitter*0.618034); vec4 fogV=uFogOn>0.5?TEXLOD(tFogView,gl_FragCoord.xy*uInvVol,0.0):vec4(0.0);
   vec3 sum=vec3(0.0);
   for(int s=0;s<28;s++){
     if(s>=uSteps)break;
@@ -1928,6 +1947,7 @@ void main(){
     }else{ vec2 g=abs(fract(uv*vec2(16.0,10.0)+0.5)-0.5); c=uTint*(0.05+1.6*smoothstep(0.10,0.0,min(g.x,g.y))*0.6); }
     vec2 e=1.0-abs(ndc); float edge=smoothstep(0.0,0.02,min(e.x,e.y));
     float E=uLumens/(4.0*a*a*uTan.x*uTan.y);
+    if(uFogOn>0.5)edge*=exp(-fogBefore(fogV,t))*fogLit(int(uIndex),uv,uPos,q/a,a);
     sum+=c*min(E,90000.0)*edge*phase(dot(normalize(q),-dir))*haze(p)*exp(-uSigma*0.9*(a+t))*weight;
   }
   gl_FragColor=vec4(sum*uSigma*PI/(float(uSteps)*uEref),1.0);
@@ -1957,6 +1977,7 @@ void main(){
     if(mask<=0.001)continue;
     if(uShadowed>0.5){ vec2 tile=vec2(mod(uIndex,uStageLightGrid.x),floor(uIndex/uStageLightGrid.x));
       if(stored((tile+clamp(n*0.5+0.5,0.004,0.996))/uStageLightGrid)<a-0.03)continue; }
+    if(uFogOn>0.5)mask*=exp(-fogBefore(fogV,t))*fogLit(${MAXP}+int(uIndex),n*0.5+0.5,uPos,q/a,a);
     sum+=mask*min(uPower/max(dot(q,q),0.02),90000.0)*phase(dot(normalize(q),-dir))*haze(p)*exp(-uSigma*0.9*(a+t))*weight;
   }
   gl_FragColor=vec4(sum*uColor*uSigma*PI/(float(uSteps)*uEref),1.0);
@@ -2009,12 +2030,12 @@ function syncBeams(act,lights){
   return act.length+lights.length>0;
 }
 function drawBeams(set,frame,level){
-  const haze=stage.haze??0;if(haze<=0||!hazeNoiseTexture)return false;
+  const haze=stage.haze??0,sigma=.11*Math.pow(haze/100,1.5)+fogState.room;if(sigma<=0||!hazeNoiseTexture)return false;
   const act=activeProjectors(),lights=activeStageLights();if(!syncBeams(act,lights))return false;
   const b=beamShared,count=act.length+lights.length;
   b.tND.value=set.nd.texture;b.uInvVol.value.set(1/set.hw,1/set.hh);
   const e=camera.matrixWorld.elements;b.uCamFwd.value.set(-e[8],-e[9],-e[10]);
-  b.uSigma.value=.11*Math.pow(haze/100,1.5);b.uJitter.value=frame;
+  b.uSigma.value=sigma;b.tFogView.value=set.fogView?.texture||null;b.uJitter.value=frame;
   b.uSteps.value=Math.max(6,Math.round(level.steps*(count>12?.6:count>6?.8:1)));
   venueBounds(b.uBoxMin.value,b.uBoxMax.value);
   renderer.setClearColor(0x000000,1);renderer.setRenderTarget(set.vol);renderer.clear();
@@ -2024,7 +2045,7 @@ function drawBeams(set,frame,level){
 let hazeClock=0,hazeLast=0,lastTouch=performance.now();
 for(const type of ['pointermove','pointerdown','keydown','wheel'])window.addEventListener(type,()=>{lastTouch=performance.now();},{passive:true,capture:true});
 function hazeAnimating(now){
-  const on=stage.hazeFlow!==false&&(stage.haze??0)>0&&shared.uMode.value!==1&&!calmMotion.matches&&stage.renderQuality!=='fast'
+  const on=stage.hazeFlow!==false&&(stage.haze??0)+fogState.room>0&&shared.uMode.value!==1&&!calmMotion.matches&&fxLevel().flow
     &&now-lastTouch<60000&&(activeProjectors().length>0||activeStageLights().length>0);
   if(on){const dt=Math.min(.1,Math.max(0,(now-hazeLast)/1000));hazeClock+=dt;beamShared.uDrift.value.set(hazeClock*.0065,-hazeClock*.0022,hazeClock*.0041);}
   hazeLast=now;return on;
@@ -2055,12 +2076,14 @@ function testPatternKey(o,i){
 }
 function mixHex(a,b,t){ const p=[16,8,0].map(s=>Math.round(((a>>s)&255)*(1-t)+((b>>s)&255)*t));return 'rgb('+p.join(',')+')'; }
 function drawTestPatternTile(i,o,pattern){
-  const [rx,ry,tw,th]=atlasTileRect(i),p=o.params,W=p.resW,H=p.resH,x=atlasCtx;
-  x.save();
-  try{
-    x.beginPath();x.rect(rx,ry,tw,th);x.clip();x.setTransform(tw/W,0,0,th/H,rx,ry);if(p.rearFlip){x.translate(W,0);x.scale(-1,1);}   // 뒤에서 쏠 때 객석에서 바로 읽히도록
+  const [rx,ry,tw,th]=atlasTileRect(i),p=o.params,W=p.resW,H=p.resH;
+  const paint=(x,left,top)=>{
+    x.setTransform(tw/W,0,0,th/H,left,top);if(p.rearFlip){x.translate(W,0);x.scale(-1,1);}   // 뒤에서 쏠 때 객석에서 바로 읽히도록
     paintTestPattern(x,W,H,pattern,{number:'P'+projectorNumber(o),name:p.model==='커스텀 프로젝터'?o.name:p.model,detail:W+' × '+H+'   '+aspectStr(W,H)+'   TR '+p.tr.toFixed(2),color:o.color});
-  }finally{x.restore();}
+  };
+  if(gpuTiles){drawPatternTileGPU(i,x=>paint(x,0,0));return;}
+  const x=atlasCtx;x.save();
+  try{x.beginPath();x.rect(rx,ry,tw,th);x.clip();paint(x,rx,ry);}finally{x.restore();}
   touchContentAtlas();
 }
 const BAR_COLORS=['#bfbfbf','#bfbf00','#00bfbf','#00bf00','#bf00bf','#bf0000','#0000bf'];
@@ -2127,6 +2150,172 @@ function paintLEDPattern(x,W,H,p,name){
   const text=(t,w,s,y,c)=>{x.fillStyle=c;let z=s;x.font=w+' '+z+'px '+PATTERN_FONT;const m=x.measureText(t).width,max=R*1.56;if(m>max){z*=max/m;x.font=w+' '+z+'px '+PATTERN_FONT;}x.textAlign='center';x.textBaseline='middle';x.fillText(t,W/2,H/2+y);};
   text(tv?'TV':'P'+p.pitch,800,R*.52,-R*.22,'#fff');text(Math.round(mm[0]/p.pitch)+' × '+Math.round(mm[1]/p.pitch)+' px',600,R*.19,R*.20,'#fff');text((p.w).toFixed(2)+' × '+(p.h).toFixed(2)+' m',500,R*.155,R*.46,'#9fd8ff');
   x.strokeStyle='#fff';x.lineWidth=Math.max(1,u*.8);x.strokeRect(x.lineWidth/2,x.lineWidth/2,W-x.lineWidth,H-x.lineWidth);
+}
+/* ---------- 영상을 그래픽카드에서 바로 그리기 ----------
+   영상은 한 번만 올리고, 새 프레임이 온 프로젝터 칸만 GPU로 그립니다. 크롭·여백·뒤집기도 셰이더가 처리합니다.
+   16비트 렌더를 못 쓰는 기기는 예전처럼 2D 캔버스에 그려 올립니다. */
+const gpuTiles=fxCaps.hdr;
+const tileGeometry=new THREE.PlaneGeometry(1,1),tileScene=new THREE.Scene(),tilePool=[],tileQueue=new Map(),mediaTextures=new Map();
+tileScene.autoUpdate=false;let atlasMipsStale=true,patternPad=null;
+const TILE_VERT=`uniform vec4 uRect; varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(mix(uRect.xy,uRect.zw,uv)*2.0-1.0,0.0,1.0); }`;
+const TILE_FRAG=`precision highp float; precision highp int;
+${GLSL_COMMON}
+varying vec2 vUv; uniform sampler2D tSrc; uniform vec4 uCrop; uniform vec2 uFit,uFlip,uTexel,uStep,uTaps; uniform float uEncoded;
+void main(){
+  vec2 q=(vUv-0.5)/uFit+0.5; vec3 c=vec3(0.0);
+  if(q.x>=0.0&&q.y>=0.0&&q.x<=1.0&&q.y<=1.0){
+    q=mix(q,1.0-q,uFlip);
+    vec2 s=vec2(uCrop.x+q.x*uCrop.z,uCrop.y+(1.0-q.y)*uCrop.w),lo=uCrop.xy+uTexel*0.5,hi=uCrop.xy+uCrop.zw-uTexel*0.5;
+    for(int y=0;y<4;y++){ if(float(y)>=uTaps.y)break; for(int x=0;x<4;x++){ if(float(x)>=uTaps.x)break;
+      vec4 t=texture2D(tSrc,clamp(s+((vec2(float(x),float(y))+0.5)/uTaps-0.5)*uStep,lo,max(lo,hi))); c+=toLinear(t.rgb*t.a); } }
+    c/=uTaps.x*uTaps.y;
+  }
+  gl_FragColor=vec4(uEncoded>0.5?toSRGB(c):c,1.0);
+}`;
+function tileQuad(i){
+  if(!tilePool[i]){
+    const v=()=>({value:new THREE.Vector2()}),m=new THREE.Mesh(tileGeometry,new THREE.ShaderMaterial({vertexShader:TILE_VERT,fragmentShader:TILE_FRAG,depthTest:false,depthWrite:false,toneMapped:false,
+      uniforms:{tSrc:{value:null},uRect:{value:new THREE.Vector4()},uCrop:{value:new THREE.Vector4()},uFit:v(),uFlip:v(),uTexel:v(),uStep:v(),uTaps:v(),uEncoded:{value:0}}}));
+    m.frustumCulled=false;m.matrixAutoUpdate=false;tileScene.add(m);tilePool[i]=m;
+  }
+  return tilePool[i];
+}
+/* 여러 칸을 한 번에 그리기. job = {tex,w,h,rect,crop,fit,flipX,flipY,px:[칸 안 실제 픽셀],mips} */
+function renderTiles(target,jobs,encoded){
+  tilePool.forEach(m=>{m.visible=false;});
+  jobs.forEach((j,i)=>{
+    const m=tileQuad(i),u=m.material.uniforms,[cx,cy,cw,ch]=j.crop,rx=cw*j.w/j.px[0],ry=ch*j.h/j.px[1],taps=r=>j.mips?1:Math.max(1,Math.min(4,Math.ceil(r-.08)));
+    m.visible=true;u.tSrc.value=j.tex;u.uRect.value.fromArray(j.rect);u.uCrop.value.set(cx,cy,cw,ch);u.uFit.value.fromArray(j.fit);u.uFlip.value.set(j.flipX?1:0,j.flipY?1:0);
+    u.uTexel.value.set(1/j.w,1/j.h);u.uStep.value.set(cw/j.px[0],ch/j.px[1]);u.uTaps.value.set(taps(rx),taps(ry));u.uEncoded.value=encoded?1:0;
+  });
+  const auto=renderer.autoClear;renderer.autoClear=false;renderer.setRenderTarget(target);renderer.render(tileScene,fsCamera);renderer.setRenderTarget(null);renderer.autoClear=auto;
+  tilePool.forEach(m=>{m.material.uniforms.tSrc.value=null;});
+}
+/* 같은 영상을 여러 대가 나눠 쏘면 텍스처 하나를 함께 씀 */
+function mediaTexture(el,token){
+  let m=mediaTextures.get(el);
+  if(!m){
+    const still=!('videoWidth' in el),t=new THREE.Texture(el);
+    t.flipY=false;t.generateMipmaps=still;t.minFilter=still?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;t.magFilter=THREE.LinearFilter;
+    m={tex:t,token:null,still};mediaTextures.set(el,m);
+  }
+  if(m.token!==token){m.token=token;m.tex.needsUpdate=true;}
+  return m;
+}
+function dropMediaTexture(el){const m=mediaTextures.get(el);if(m){m.tex.dispose();mediaTextures.delete(el);}}
+function sweepMediaTextures(){
+  if(!mediaTextures.size)return;
+  const used=new Set([...activeMediaSet()].map(c=>c.el));
+  for(const [el,m] of [...mediaTextures])if(m.still||!used.has(el))dropMediaTexture(el);   // 사진은 칸에 그린 뒤 바로 비워 메모리를 아낌
+}
+function atlasTileArea(i){
+  const {cols,rows}=atlasLayout,c=i%cols,r=Math.floor(i/cols);return [c/cols,1-(r+1)/rows,(c+1)/cols,1-r/rows];
+}
+function mediaJob(el,token,crop,orientation,w,h,contain){
+  const fw=el.videoWidth||el.naturalWidth||0,fh=el.videoHeight||el.naturalHeight||0;if(!fw||!fh)return null;
+  let {x,y,w:cw,h:ch}=crop||{x:0,y:0,w:1,h:1};const source=Math.max(1,cw*fw)/Math.max(1,ch*fh),frame=w/h,fit=[1,1];
+  if(contain){const ar=contain;if(source>ar)fit[1]=ar/source;else fit[0]=source/ar;}          // 프로젝터: 비율을 지키고 남는 곳은 검정
+  else if(source>frame){const k=frame/source;x+=cw*(1-k)/2;cw*=k;}else{const k=source/frame;y+=ch*(1-k)/2;ch*=k;}   // LED: 화면을 가득 채움
+  const m=mediaTexture(el,token);
+  return {tex:m.tex,w:fw,h:fh,crop:[x,y,cw,ch],fit,flipX:!!orientation?.flipX,flipY:!!orientation?.flipY,px:[Math.max(1,w*fit[0]),Math.max(1,h*fit[1])],mips:m.still};
+}
+function queueContentTile(i,el,frameAR,crop,orientation,token){
+  const job=mediaJob(el,token,crop,orientation,atlasLayout.tileW,atlasLayout.tileH,frameAR);if(!job)return false;
+  job.rect=atlasTileArea(i);tileQueue.set(i,job);invalidateView();return true;
+}
+/* 글자가 든 테스트 패턴은 작은 캔버스에 한 번 그려 해당 칸으로 옮김 */
+function padJob(w,h,paint){
+  if(!patternPad||patternPad.canvas.width!==w||patternPad.canvas.height!==h){
+    patternPad?.tex.dispose();const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    const tex=new THREE.CanvasTexture(canvas);tex.flipY=false;tex.generateMipmaps=false;tex.minFilter=tex.magFilter=THREE.LinearFilter;patternPad={canvas,ctx:canvas.getContext('2d'),tex};
+  }
+  const x=patternPad.ctx;x.save();try{x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,w,h);paint(x);}finally{x.restore();}
+  patternPad.tex.needsUpdate=true;return {tex:patternPad.tex,w,h,crop:[0,0,1,1],fit:[1,1],px:[w,h],mips:true};
+}
+function drawPatternTileGPU(i,paint){
+  ensureAtlasTarget();tileQueue.delete(i);const job=padJob(atlasLayout.tileW,atlasLayout.tileH,paint);job.rect=atlasTileArea(i);
+  renderTiles(atlasRT,[job]);atlasMipsStale=true;invalidateView();
+}
+function ensureAtlasTarget(){
+  const w=atlasLayout.width,h=atlasLayout.height;if(atlasRT&&atlasRT.width===w&&atlasRT.height===h)return;
+  atlasRT?.dispose();
+  atlasRT=new THREE.WebGLRenderTarget(w,h,{format:THREE.RGBAFormat,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false,depthBuffer:false,stencilBuffer:false});
+  atlasRT.texture.internalFormat='SRGB8_ALPHA8';shared.uAtlas.value=atlasRT.texture;
+  const color=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha();
+  renderer.setClearColor(0x000000,1);renderer.setRenderTarget(atlasRT);renderer.clear();renderer.setRenderTarget(null);renderer.setClearColor(color,alpha);atlasMipsStale=true;
+}
+/* 이번 프레임에 바뀐 칸을 그리고, 축소용 단계는 마지막에 한 번만 만듦 */
+let mediaSweepAt=0;
+function flushContentTiles(){
+  ensureAtlasTarget();
+  if(tileQueue.size){renderTiles(atlasRT,[...tileQueue.values()]);tileQueue.clear();atlasMipsStale=true;if([...mediaTextures.values()].some(m=>m.still))sweepMediaTextures();}
+  if(atlasMipsStale){
+    const gl=renderer.getContext();renderer.state.bindTexture(gl.TEXTURE_2D,renderer.properties.get(atlasRT.texture).__webglTexture);
+    gl.generateMipmap(gl.TEXTURE_2D);renderer.state.unbindTexture();atlasMipsStale=false;
+  }
+  if(++mediaSweepAt>240){mediaSweepAt=0;sweepMediaTextures();}
+}
+/* LED에 재생하는 영상도 같은 방식으로 바로 그림 */
+function ledVideoTexture(p,src,w,h){
+  const rt=new THREE.WebGLRenderTarget(w,h,{format:THREE.RGBAFormat,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:true,depthBuffer:false,stencilBuffer:false}),t=rt.texture;
+  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());t.addEventListener('dispose',()=>rt.dispose());
+  const draw=()=>{
+    const job=(src.ready&&mediaJob(src.el,contentFrameToken(src),src.crop,src,w,h))||padJob(w,h,x=>paintLEDPattern(x,w,h,p));
+    job.rect=[0,0,1,1];renderTiles(rt,[job],true);
+  };
+  draw();t.userData={redraw:()=>{draw();invalidateView();}};return t;
+}
+/* ---------- 자동 화질 ----------
+   장면이 그려지는 동안 몇 장에 걸린 시간을 실제로 재서, 이 기기가 움직이는 화면을 부드럽게 그릴 수 있는 단계와 해상도를 고릅니다.
+   창 크기나 장비 수가 달라지면 다시 잽니다. 화질을 직접 고른 경우에는 단계는 그대로 두고 움직일 때의 해상도만 맞춥니다. */
+const AUTO_LEVELS=['mini','lite','standard'],SCALE_STEPS=[.5,.58,.67,.77,.88,1];
+const speed={key:'',times:[],cost:0,limit:{},retry:2,pixel:new Uint8Array(4),gpu:''};
+(()=>{   // 지난번에 이 기기에서 고른 단계로 시작. 처음이면 휴대폰은 가볍게, 컴퓨터는 표준부터
+  try{const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');speed.gpu=String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER));}catch(_){speed.gpu='';}
+  const last=ui.speed;quality.auto=last&&last.gpu===speed.gpu&&AUTO_LEVELS.includes(last.level)?last.level:matchMedia('(pointer:coarse) and (max-width:1023px)').matches?'lite':'standard';
+})();
+/* 움직일 때 해상도를 s배로 낮추면 걸리는 시간의 비율 (해상도와 상관없는 몫이 조금 있음) */
+const scaleCost=s=>.22+.78*s*s;
+function speedTarget(){return 1000/renderQualityPreset().fps*.86;}
+function sceneWeight(set){return set.fullW*set.fullH*(4+shared.uNum.value*2+shared.uStageLightCount.value*.6+bounce.count*.12+(shared.uFogOn.value>.5?5:0));}
+function finishGPU(){const gl=renderer.getContext();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,speed.pixel);}
+/* 이번 장의 시간을 잴지: 시점이 멈춰 있고, 셰이더 준비가 끝난 뒤 세 장만 */
+function speedSample(set,still){
+  const size=renderer.getDrawingBufferSize(new THREE.Vector2());set.fullW=size.x;set.fullH=size.y;
+  const key=[size.x,size.y,qualityKey(),shared.uNum.value,shared.uStageLightCount.value,bounce.count>>3,shared.uFogOn.value>.5,stage.venue].join();
+  if(key!==speed.key){speed.key=key;speed.times.length=0;speed.cost=0;}
+  set.drawn=(set.drawn||0)+1;return still&&set.drawn>3&&speed.times.length<3&&!document.hidden;
+}
+function noteSpeed(set,ms){
+  speed.times.push(ms/scaleCost(set.w/set.fullW));if(speed.times.length<3)return;
+  speed.cost=Math.min(...speed.times);chooseQuality(set);
+}
+function chooseQuality(set){
+  const target=speedTarget(),at=AUTO_LEVELS.indexOf(quality.auto),weight=sceneWeight(set);
+  if(quality.choice==='auto'){
+    if(at>0&&speed.cost*scaleCost(at===2?.62:.5)>target){speed.limit[quality.auto]=weight;setAutoLevel(AUTO_LEVELS[at-1]);return;}
+    const next=AUTO_LEVELS[at+1],heavy=weight>=(speed.limit[next]??Infinity)*.7;   // 이 무게에서 이미 느렸던 단계는 다시 고르지 않음
+    if(next&&speed.cost<target*(at?.5:.3)&&(!heavy||speed.cost<target*.25&&speed.retry-->0)){setAutoLevel(next);return;}
+    rememberSpeed();
+  }
+  const want=Math.sqrt(Math.max(0,(target/speed.cost-.22)/.78));
+  setMotionScale(SCALE_STEPS.filter(s=>s<=want+.03).at(-1)||SCALE_STEPS[0]);
+}
+function setAutoLevel(level){quality.auto=level;updateQualityReadout();rememberSpeed();invalidateView();}   // 실제 적용은 다음 장을 그리기 직전에
+function rememberSpeed(){const s=ui.speed;if(s&&s.gpu===speed.gpu&&s.level===quality.auto)return;ui.speed={gpu:speed.gpu,level:quality.auto};saveUI();}
+function setMotionScale(s){fx.motionScale=s;fx.calm=0;}
+/* 계속 움직이는 동안의 안전장치: 잰 값보다 실제가 느려지면(발열, 다른 앱) 해상도를 낮추고 다시 잽니다. */
+function adaptMotionScale(now,every){
+  const gap=now-fx.lastFrame;fx.lastFrame=now;
+  if(gap<=0||gap>1500){fx.frameTimes.length=0;return;}
+  fx.frameTimes.push(gap);if(fx.frameTimes.length<24)return;
+  const median=fx.frameTimes.slice().sort((a,b)=>a-b)[12],budget=Math.max(1000/renderQualityPreset().fps,every),i=Math.max(0,SCALE_STEPS.findIndex(s=>s>=fx.motionScale-.01)),predicted=speed.cost*scaleCost(fx.motionScale);
+  fx.frameTimes.length=0;
+  if(median>budget*1.7){
+    if(speed.cost&&predicted<median*.45){speed.key='';return;}   // 그래픽카드가 원인이 아닐 수 있음 (저전력 모드 등) → 다시 재서 판단
+    if(i>0)setMotionScale(SCALE_STEPS[i-1]);
+  }else if(median<budget*1.12&&i<SCALE_STEPS.length-1&&(!speed.cost||speed.cost*scaleCost(SCALE_STEPS[i+1])<speedTarget()*1.5)){fx.calm=(fx.calm||0)+1;if(fx.calm>6)setMotionScale(SCALE_STEPS[i+1]);}
+  else fx.calm=0;
 }
 /* ---------- 무대 조명: 범용 퍼넬 / ERS / LED PAR / PAR64 (배치·분위기용 근사) ---------- */
 const MAX_STAGE_LIGHTS = 32;
@@ -2769,6 +2958,7 @@ const STAGE_LIGHT_FRAG_EVAL=`
         }
         visibility=sum/weights;
       }
+      if(uFogOn>.5&&visibility>0.0)visibility*=fogLit(${MAXP}+lightIndex,lightNDC.xy*.5+.5,lp.xyz,(vW-lp.xyz)/max(axialD,.001),axialD);
       float perpendicular=lp.w/max(dist*dist,.0625)*mask*visibility;
       stageLightContribution+=lc.rgb*perpendicular*cosine;
       if(uSpec>0.0)stageLightSpecular+=lc.rgb*perpendicular*highlight(toLight/max(dist,.0001));
@@ -2777,10 +2967,88 @@ const STAGE_LIGHT_FRAG_EVAL=`
 `;
 /* ---------- 무대 조명 코어 끝 ---------- */
 
+/* ---------- 연무 장비: 헤이저 · 포그머신 · 로우포그 ----------
+   장비의 위치, 방향, 분사량만 정하면 흐름은 13d가 계산합니다. 특정 제품의 성능을 옮긴 값이 아니라 종류별 성격을 나눈 범용 설정입니다. */
+const MAX_FOG=6;
+const FOG_LIB=[
+  {kind:'hazer',name:'헤이저',sub:'고르게 퍼지는 옅은 연무',output:60,speed:45,pitch:25,y:0,nozzle:[0,.27,-.27],index:0},
+  {kind:'fogger',name:'포그머신',sub:'뿜어져 나오는 짙은 연기',output:50,speed:55,pitch:12,y:0,nozzle:[0,.15,-.24],index:1},
+  {kind:'lowfog',name:'로우포그',sub:'바닥에 낮게 깔리는 안개',output:70,speed:40,pitch:0,y:0,nozzle:[0,.12,-.38],index:2},
+];
+const fogPreset=kind=>FOG_LIB.find(f=>f.kind===kind)||FOG_LIB[0];
+function activeFogMachines(now=performance.now()){return objects.filter(o=>o.type==='fog'&&o.visible&&(o.params.on||o._burst>now)&&o.params.output>0).slice(0,MAX_FOG);}
+function createFogParams(kind){
+  const f=fogPreset(kind);return {machine:f.kind,x:0,y:f.y,z:0,yaw:0,pitch:f.pitch,on:true,output:f.output,speed:f.speed};
+}
+/* 겉모습: 몸통 + 분사구. 분사구만 위아래로 기울어집니다. 로컬 -Z가 뿜는 쪽 */
+function buildFogMachine(kind){
+  const group=new THREE.Group(),shell=stdMat({color:0x23262a,roughness:.6,metalness:.45}),dark=stdMat({color:0x0e1012,roughness:.9,metalness:.1}),trim=stdMat({color:0x6a7076,roughness:.38,metalness:.8}),lamp=stdMat({color:0x0b2018,roughness:.4,metalness:.1,emissive:0x3fd49a});
+  const part=(list,material,parent=group)=>{const m=new THREE.Mesh(mergeGeos(list),material);parent.add(m);return m;},box=(w,h,d,x,y,z,extra)=>({geo:new THREE.BoxGeometry(w,h,d),x,y,z,...extra}),tube=(r,h,x,y,z,rx=0,rz=0,seg=14)=>({geo:new THREE.CylinderGeometry(r,r,h,seg),x,y,z,rx,rz});
+  const head=new THREE.Group();head.name='nozzle';group.add(head);
+  if(kind==='hazer'){
+    part([box(.42,.30,.46,0,.19,0),box(.40,.02,.44,0,.35,0)],shell);part([box(.34,.012,.30,0,.362,.02),box(.43,.05,.05,0,.06,-.2),box(.43,.05,.05,0,.06,.2)],dark);
+    const ribs=[];for(let i=0;i<7;i++)ribs.push(box(.36,.008,.012,0,.10+i*.028,.232));part(ribs,dark);
+    part([tube(.016,.20,-.15,.40,.0,Math.PI/2),tube(.016,.20,.15,.40,.0,Math.PI/2)],trim);
+    head.position.set(0,.27,-.22);part([box(.30,.10,.06,0,0,-.02),box(.32,.014,.10,0,.055,-.04),box(.32,.014,.10,0,-.055,-.04)],shell,head);
+    const fins=[];for(let i=0;i<9;i++)fins.push(box(.006,.09,.05,-.13+i*.0325,0,-.05));part(fins,trim,head);
+  }else if(kind==='fogger'){
+    part([box(.26,.20,.44,0,.15,.03),box(.24,.02,.42,0,.26,.03)],shell);const slots=[];for(let i=0;i<6;i++)for(const s of [-1,1])slots.push(box(.006,.012,.22,s*.131,.10+i*.022,.04));part(slots,dark);
+    part([tube(.012,.26,0,.36,.03,0,Math.PI/2),tube(.010,.12,-.12,.30,.03),tube(.010,.12,.12,.30,.03)],trim);
+    part([box(.20,.14,.10,0,.15,.30)],stdMat({color:0x8f9aa2,roughness:.25,metalness:.1,transparent:true,opacity:.5}));
+    head.position.set(0,.15,-.20);part([{geo:new THREE.CylinderGeometry(.05,.06,.05,20),z:0,rx:Math.PI/2},{geo:new THREE.CylinderGeometry(.018,.026,.06,16),z:-.045,rx:-Math.PI/2}],trim,head);part([{geo:new THREE.CylinderGeometry(.012,.012,.012,14),z:-.076,rx:Math.PI/2}],dark,head);
+  }else{
+    part([box(.56,.46,.66,0,.33,.03),box(.54,.02,.64,0,.57,.03)],shell);part([box(.44,.014,.20,0,.585,.18),box(.50,.10,.02,0,.44,-.305)],dark);
+    const vents=[];for(let i=0;i<8;i++)for(const s of [-1,1])vents.push(box(.006,.012,.34,s*.281,.22+i*.03,.06));part(vents,dark);
+    part([-1,1].flatMap(s=>[-1,1].map(t=>({geo:new THREE.CylinderGeometry(.05,.05,.035,16),x:s*.22,y:.05,z:.03+t*.26,rz:Math.PI/2}))),dark);
+    part([tube(.014,.30,-.20,.63,.03,Math.PI/2),tube(.014,.30,.20,.63,.03,Math.PI/2)],trim);
+    head.position.set(0,.14,-.30);part([box(.42,.13,.10,0,0,-.03)],shell,head);part([box(.38,.09,.02,0,0,-.075)],dark,head);const fins=[];for(let i=0;i<11;i++)fins.push(box(.006,.09,.03,-.175+i*.035,0,-.08));part(fins,trim,head);
+  }
+  const light=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.006,12),lamp);light.rotation.x=Math.PI/2;light.position.set(kind==='lowfog'?.22:.09,kind==='lowfog'?.50:kind==='hazer'?.31:.22,kind==='lowfog'?-.302:kind==='hazer'?-.231:-.191);group.add(light);
+  return {group,head,light};
+}
+function addFogMachine(kind){
+  const f=fogPreset(typeof kind==='string'?kind:kind?.kind);
+  if(!historyApplying){settleLightingCue(true,false);flushHistory();}
+  if(objects.length>=SCENE_LIMITS.objects){toast('한 장면에 최대 128개의 오브젝트를 배치할 수 있습니다.');return null;}
+  if(objects.filter(o=>o.type==='fog').length>=MAX_FOG){toast('연무 장비는 최대 '+MAX_FOG+'대까지 배치할 수 있습니다. 사용하지 않는 장비를 삭제해 주세요.');return null;}
+  const g=new THREE.Group(),built=buildFogMachine(f.kind);g.add(built.group);
+  const aim=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x8fe9cc,transparent:true,opacity:.75,depthWrite:false}));aim.raycast=()=>{};g.add(aim);
+  const o={id:seq++,type:'fog',name:f.name,mesh:g,params:createFogParams(f.kind),visible:true,nozzle:built.head,lamp:built.light,guide:aim,_forward:new THREE.Vector3(),_source:new THREE.Vector3()};
+  g.traverse(c=>{c.layers.set(LAYER.DECOR);if(c!==aim)c.userData.oid=o.id;});aim.layers.set(LAYER.OVERLAY);
+  placeNewFogMachine(o);updateFogMachine(o);scene.add(g);objects.push(o);select(o);refreshTree();return o;
+}
+/* 처음 놓는 자리: 헤이저·포그머신은 무대 옆 뒤쪽, 로우포그는 무대 왼쪽 가장자리에서 무대 안을 향함 */
+function placeNewFogMachine(o){
+  const p=o.params,same=objects.filter(x=>x.type==='fog').length,side=same%2?1:-1,w=stage.stageW/2,d=stage.stageD/2,inside=w-.5;
+  p.x=side*Math.min(inside,58);p.z=Math.max(-58,Math.min(58,p.machine==='lowfog'?-d*.15:p.machine==='hazer'?-d*.55:-d*.35))+Math.floor(same/2)*.9;
+  p.yaw=side<0?-90:90;if(p.machine!=='hazer')p.yaw+=side<0?-12:12;
+}
+function updateFogMachine(o){
+  const p=o.params,f=fogPreset(p.machine),yaw=THREE.MathUtils.degToRad(p.yaw),pitch=THREE.MathUtils.degToRad(p.pitch);
+  o.mesh.position.set(p.x,p.y,p.z);o.mesh.rotation.set(0,yaw,0,'YXZ');o.nozzle.rotation.x=pitch;o.mesh.updateMatrixWorld(true);
+  o._forward.set(0,Math.sin(pitch),-Math.cos(pitch)).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+  o._source.set(...f.nozzle).applyAxisAngle(new THREE.Vector3(0,1,0),yaw).add(o.mesh.position).addScaledVector(o._forward,.06);
+  o.lamp.material.emissiveIntensity=p.on||o._burst>performance.now()?1.6:0;
+  const sig=[p.pitch,p.speed,p.machine].join('|');   // 고른 장비가 어디로 뿜는지 보여 주는 선
+  if(o._guideSig!==sig){
+    o._guideSig=sig;const s=new THREE.Vector3(...f.nozzle),dir=new THREE.Vector3(0,Math.sin(pitch),-Math.cos(pitch)),reach=fogThrow(p),up=new THREE.Vector3(0,Math.cos(pitch),Math.sin(pitch)),right=new THREE.Vector3(1,0,0),pts=[],at=(t,a,b)=>s.clone().addScaledVector(dir,t).addScaledVector(right,a).addScaledVector(up,b);
+    const r=.10+reach*.26;for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]])pts.push(at(0,a*.05,b*.05),at(reach,a*r,b*r));
+    for(let i=0;i<24;i++){const t=i/24*Math.PI*2,u=(i+1)/24*Math.PI*2;pts.push(at(reach,Math.cos(t)*r,Math.sin(t)*r),at(reach,Math.cos(u)*r,Math.sin(u)*r));}
+    o.guide.geometry.setFromPoints(pts);
+  }
+  o.guide.visible=selectionSet.has(o)&&!presenting;
+}
+/* 분사 세기 → 곧게 뻗는 거리(m) */
+function fogThrow(p){const k=p.speed/100;return p.machine==='lowfog'?.5+1.6*k:p.machine==='hazer'?1+3*k:1+4.5*k;}
 /* ---------- 표면 셰이더 ----------
    벽·바닥·세트·사람·공연장이 모두 이 셰이더를 씁니다. 빛은 전부 lux 단위로 더한 뒤 노출(uEref)로 나눕니다.
    · 조도 히트맵(uMode 1)의 계산식은 이전 버전과 같습니다. */
-const BOUNCE_MAX = 40;
+/* 방 안 격자에 담아 둔 반사광 읽기 (13b 참고) */
+const GI_SAMPLE = `uniform sampler2D uGI; uniform vec3 uGIMin,uGISize,uGIGrid; uniform float uGIOn,uNear,uBounceRows;
+vec4 giAt(vec3 g,float part){ float y=clamp(g.y,0.0,uGIGrid.y-1.0),y0=floor(y); vec2 size=vec2(uGIGrid.x*uGIGrid.y,uGIGrid.z*7.0),q=vec2(clamp(g.x,0.0,uGIGrid.x-1.0),clamp(g.z,0.0,uGIGrid.z-1.0)+part*uGIGrid.z)+0.5;
+  return mix(TEXLOD(uGI,vec2(q.x+y0*uGIGrid.x,q.y)/size,0.0),TEXLOD(uGI,vec2(q.x+min(y0+1.0,uGIGrid.y-1.0)*uGIGrid.x,q.y)/size,0.0),y-y0); }
+vec3 giLight(vec3 p,vec3 n){ vec3 g=(p+n*0.3-uGIMin)/uGISize*uGIGrid-0.5,q=n*n; return giAt(g,n.x>0.0?0.0:1.0).rgb*q.x+giAt(g,n.y>0.0?2.0:3.0).rgb*q.y+giAt(g,n.z>0.0?4.0:5.0).rgb*q.z; }`;
+const BOUNCE_MAX = 48;
 const SURF_VERT = `
 varying vec3 vW; varying vec3 vN; varying vec2 vModelUV;
 void main(){
@@ -2824,6 +3092,8 @@ uniform sampler2D uAtlas; uniform float uHasC[${MAXP}];
 uniform vec2 uAtlasGrid; uniform vec2 uAtlasInset;
 uniform float uEref,uWork,uAoOn,uReflectOn,uDirect,uAlphaHeight,uFrame; uniform sampler2D uAo,uReflect; uniform vec2 uInvRes,uReflectTexel; uniform mat4 uReflectVP;
 uniform sampler2D uBounce; uniform int uBounceCount;
+${GI_SAMPLE}
+${FOG_LIT}
 vec3 N,V; float NoV,rough;
 ${STAGE_LIGHT_FRAG_DECL}
 ${GRID_PATTERN}
@@ -2938,6 +3208,7 @@ void main(){
       }
       visibility = sum*0.25;
     }
+    if(uFogOn > 0.5 && visibility > 0.0) visibility *= fogLit(i,ndc.xy*0.5+0.5,uPos[i],(vW-uPos[i])/max(axialD,0.001),axialD);
     float area = 4.0*axialD*axialD*uTanH[i]*uTanV[i]; // Same axial-distance model as the report.
     float Eperp = uLum[i]/max(area,1e-4)*trans*visibility*edge, E = Eperp*cosT;
     vec2 m = 1.0-abs(ndc.xy); float w = max(min(m.x*uTanH[i],m.y*uTanV[i]),0.0005);   // 가장자리까지의 거리 = 블렌드 가중치
@@ -2987,19 +3258,19 @@ void main(){
   }
   // 투사 영상·LED가 반사되어 주변을 물들이는 빛
   vec3 bounce = vec3(0.0);
-  for(int k=0;k<${BOUNCE_MAX};k++){
+  if(uNear > 0.5) for(int k=0;k<${BOUNCE_MAX};k++){
     if(k>=uBounceCount) break;
     float x = (float(k)+0.5)/${BOUNCE_MAX}.0;
-    vec4 a = TEXLOD(uBounce,vec2(x,0.125),0.0), b = TEXLOD(uBounce,vec2(x,0.375),0.0), c = TEXLOD(uBounce,vec2(x,0.625),0.0), t = TEXLOD(uBounce,vec2(x,0.875),0.0);
-    vec3 v = a.xyz-vW; float d2 = dot(v,v); vec3 l = v/sqrt(max(d2,1e-5)); float ce = -dot(b.xyz,l); ce = b.w>0.5?abs(ce):max(ce,0.0);
-    float cr = max(dot(N,l),0.0); if(ce*cr<=0.0) continue;
-    vec3 m = c.rgb; if(t.w > 0.5) m *= TEXLOD(uAtlas,t.xy,t.z).rgb;
-    bounce += m*a.w*ce*cr/(PI*d2+a.w);
+    vec4 a = TEXLOD(uBounce,vec2(x,0.5/uBounceRows),0.0); vec3 v = a.xyz-vW; float d2 = dot(v,v); vec3 l = v/sqrt(max(d2,1e-5));
+    float cr = dot(N,l); if(cr<=0.0) continue;
+    vec4 b = TEXLOD(uBounce,vec2(x,1.5/uBounceRows),0.0); float ce = -dot(b.xyz,l); ce = b.w>0.5?abs(ce):ce; if(ce<=0.0) continue;
+    bounce += TEXLOD(uBounce,vec2(x,2.5/uBounceRows),0.0).rgb*a.w*ce*cr/(PI*d2+a.w);
   }
+  vec3 room = uGIOn > 0.5 ? giLight(vW,N) : vec3(0.0);   // 방 안에서 여러 번 튕긴 빛
   float ao = uAoOn > 0.5 ? TEXLOD(uAo,gl_FragCoord.xy*uInvRes,0.0).r : 1.0;
   float hemi = N.y*0.5+0.5, key = max(dot(N,normalize(vec3(0.42,0.72,0.55))),0.0);
   vec3 work = uWork*(vec3(0.050,0.052,0.056)*(0.45+0.55*hemi)+vec3(0.150,0.147,0.140)*key+0.055*NoV)*ao;
-  col = (albedo*(vec3(uAmbient)*(0.6+0.4*hemi)*ao+bounce*mix(1.0,ao,0.6)+stageLightContribution)+tint*beam+spec+stageLightSpecular)/uEref+albedo*work;
+  col = (albedo*(vec3(uAmbient)*(0.6+0.4*hemi)*ao+bounce*mix(1.0,ao,0.6)+room*ao+stageLightContribution)+tint*beam+spec+stageLightSpecular)/uEref+albedo*work;
   if(uMirror > 0.0 && uReflectOn > 0.5){
     vec4 rp = uReflectVP*vec4(vW,1.0); vec2 ruv = rp.xy/rp.w*0.5+0.5;
     vec4 probe = TEXLOD(uReflect,ruv,4.0); float height = probe.a*8.0, dist = length(cameraPosition-vW);
@@ -3798,7 +4069,7 @@ function stdMat(params){
 }
 let workEnvLevel = .35;
 /* 금속·렌즈에 비칠 어두운 스튜디오 환경 (이미지 파일 없이 생성) */
-(()=>{
+function makeEnvironment(){
   try{
     const room=new THREE.Scene(),panel=(w,h,x,y,z,level,tone=[1,1,1])=>{
       const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));m.material.color.setRGB(tone[0]*level,tone[1]*level,tone[2]*level);m.position.set(x,y,z);m.lookAt(0,0,0);room.add(m);};
@@ -3807,7 +4078,8 @@ let workEnvLevel = .35;
     const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(room,.035).texture;pmrem.dispose();
     room.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});
   }catch(error){console.warn('환경 반사를 만들지 못해 기본 조명만 사용합니다.',error);}
-})();
+}
+makeEnvironment();
 
 /* ---------- 화면 연출: 작업등 · 노출 ---------- */
 const exposure = {value:150,target:150,peak:0};
@@ -3867,7 +4139,7 @@ const VENUES = [
   {key:'proscenium',label:'프로시니엄'},
   {key:'gallery',label:'전시장'},
 ];
-const venue = {group:new THREE.Group(),key:'',sides:[],floors:[],timer:null,min:new THREE.Vector3(-60,-1,-60),max:new THREE.Vector3(60,40,60),height:8};
+const venue = {group:new THREE.Group(),key:'',sides:[],floors:[],rects:[],timer:null,min:new THREE.Vector3(-60,-1,-60),max:new THREE.Vector3(60,40,60),height:8};
 venue.group.name='venue';scene.add(venue.group);
 const half = v => Math.ceil(v*2)/2;
 function venueExtent(){
@@ -3898,7 +4170,7 @@ function refreshVenue(){
 function disposeVenue(){
   const geometries=new Set(),materials=new Set();
   venue.group.traverse(m=>{if(m.geometry)geometries.add(m.geometry);if(m.material)materials.add(m.material);});
-  geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());venue.group.clear();venue.sides=[];venue.floors=[];venue.frontEdge=undefined;
+  geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());venue.group.clear();venue.sides=[];venue.floors=[];venue.rects=[];venue.frontEdge=undefined;
 }
 function venueBounds(min,max){ min.copy(venue.min);max.copy(venue.max); }
 function venueFloors(){ return venue.floors; }
@@ -3938,6 +4210,7 @@ function buildBlackbox({side,back,front,height}){
   addVenueSide([venuePlane(depth,height,dark,-side,height/2,cz,0,Math.PI/2),drape(depth,top,velvet,-side+.3,.03,cz,Math.PI/2,{seed:4})],[-side,0,0],[1,0,0]);
   addVenueSide([venuePlane(depth,height,dark,side,height/2,cz,0,-Math.PI/2),drape(depth,top,velvet,side-.3,.03,cz,-Math.PI/2,{seed:9})],[side,0,0],[-1,0,0]);
   addVenueSide([venuePlane(side*2,height,dark,0,height/2,front,0,Math.PI)],[0,0,front],[0,0,-1]);
+  {const v=giLinear(0x343338),d=giLinear(0x37383B);venue.rects=giRoom(-side+.3,side-.3,0,height,back+.32,front,{floor:giLinear(0x4A4A4C),ceiling:d,back:v,left:v,right:v,front:d});}
   const metal=stdMat({color:0x46494d,roughness:.55,metalness:.7}),pipes=[];
   for(let z=back+1.2;z<front-.6;z+=2)pipes.push([0,height-.45,z,side*2-.7,'x']);
   for(let x=-side+1;x<=side-.9;x+=2.5)pipes.push([x,height-.40,cz,depth-.7,'z']);
@@ -3972,6 +4245,11 @@ function buildProscenium({side,back,front,height}){
   face.push(drape(open*2+.2,.95,red,0,arch-.9,edge-.12,0,{seed:7,fold:.26,depth:.09,rows:1}));
   const lip=new THREE.Mesh(new THREE.BoxGeometry(open*2+1.6,-drop,.5),venueSurface(0x55524C,{rough:.7,spec:.03}));lip.position.set(0,drop/2-.005,edge+t+.25);face.push(lip);
   addVenueSide(face,[0,0,edge],[0,0,1]);
+  {const v=giLinear(0x343338),d=giLinear(0x3A3A3C),w=giLinear(0x8C8880),r=giLinear(0x7A2026);
+    venue.rects=[...giRoom(-wing,wing,0,tall,back+.3,edge,{floor:giLinear(0x4A4A4C),ceiling:d,back:v,left:d,right:d}),...giRoom(-house,house,drop,tall,edge+t,edge+houseDepth,{floor:giLinear(0x3A2D2E),ceiling:w,front:w,left:w,right:w})];
+    const h=(tall-drop)/2,frame=(cx,cy,hw,hh)=>venue.rects.push(giRect([cx,cy,pz],[hw,0,0],[0,hh,0],w,{both:true,blocks:true}));
+    frame(-(house+open)/2,drop+h,(house-open)/2,h);frame((house+open)/2,drop+h,(house-open)/2,h);frame(0,(tall+arch)/2,open,(tall-arch)/2);
+    for(const s of [-1,1])venue.rects.push(giRect([s*(open-.55),arch/2,edge-.25],[.75,0,0],[0,arch/2,0],r,{both:true}));}
   // 객석
   const carpet=venuePlane(house*2,houseDepth,venueSurface(0x3A2D2E,{rough:.95,spec:0,finish:1}),0,drop,hz,-Math.PI/2);venue.group.add(carpet);venue.floors.push(carpet);
   addVenueSide([venuePlane(houseDepth,tall-drop,plaster,-house,(tall+drop)/2,hz,0,Math.PI/2)],[-house,0,0],[1,0,0]);
@@ -3998,6 +4276,7 @@ function buildGallery({side,back,front,height}){
   addVenueSide([venuePlane(depth,h,white,-side,h/2,cz,0,Math.PI/2),line(depth,-side+.012,cz,Math.PI/2)],[-side,0,0],[1,0,0]);
   addVenueSide([venuePlane(depth,h,white,side,h/2,cz,0,-Math.PI/2),line(depth,side-.012,cz,Math.PI/2)],[side,0,0],[-1,0,0]);
   addVenueSide([venuePlane(side*2,h,white,0,h/2,front,0,Math.PI)],[0,0,front],[0,0,-1]);
+  {const w=giLinear(0xE4E3DF);venue.rects=giRoom(-side,side,0,h,back,front,{floor:giLinear(0x9A9894),ceiling:w,back:w,left:w,right:w,front:w});}
   const rail=stdMat({color:0x2b2c2e,roughness:.6,metalness:.4}),pipes=[];for(let z=back+1.6;z<front-1;z+=3)pipes.push([0,h-.16,z,side*2-1,'x',.02]);
   addVenueSide([venuePlane(side*2,depth,white,0,h,cz,Math.PI/2),pipeMesh(pipes,rail)],[0,h-.05,0],[0,-1,0]);
 }
@@ -4099,6 +4378,7 @@ function refreshSelectionAppearance(){
   objects.forEach(o=>{
     if(o.type==='proj')o.frust.material.opacity=selectionSet.has(o)?0.95:0.4;
     if(o.type==='light'&&o.guide)o.guide.visible=selectionSet.has(o)&&o.params.on;
+    if(o.type==='fog')o.guide.visible=selectionSet.has(o)&&!presenting;
   });
 }
 function setSelection(items,primary){
@@ -4192,7 +4472,7 @@ function removeSelection(){
 }
 function duplicateSelection(){
   const items=selectedObjects();if(!items.length)return;
-  if(objects.length+items.length>SCENE_LIMITS.objects||objects.filter(o=>o.type==='proj').length+items.filter(o=>o.type==='proj').length>MAXP||objects.filter(o=>o.type==='light').length+items.filter(o=>o.type==='light').length>MAX_STAGE_LIGHTS){toast('선택한 장비를 모두 복제하면 장면의 최대 개수를 넘습니다.');return;}
+  if(objects.length+items.length>SCENE_LIMITS.objects||objects.filter(o=>o.type==='proj').length+items.filter(o=>o.type==='proj').length>MAXP||objects.filter(o=>o.type==='light').length+items.filter(o=>o.type==='light').length>MAX_STAGE_LIGHTS||objects.filter(o=>o.type==='fog').length+items.filter(o=>o.type==='fog').length>MAX_FOG){toast('선택한 장비를 모두 복제하면 장면의 최대 개수를 넘습니다.');return;}
   withSceneEdit(()=>{
     const copies=[],newGroups=new Map(),snapshot=selectionSnapshot(items);
     const maxX=Math.max(...snapshot.map(s=>s.x)),minX=Math.min(...snapshot.map(s=>s.x));
@@ -4827,8 +5107,9 @@ function buildLEDBody(o){
   o.ledBody.layers.set(LAYER.DECOR);o.ledBody.userData.oid=o.id;o.mesh.add(o.ledBody);
 }
 function ledTexture(p, src){
-  const ar=Math.max(.01,p.w)/Math.max(.01,p.h),edge=stage.renderQuality==='high'?1536:stage.renderQuality==='fast'?512:1024,c=document.createElement('canvas');
+  const ar=Math.max(.01,p.w)/Math.max(.01,p.h),edge=renderQualityPreset().led,c=document.createElement('canvas');
   c.width=Math.max(8,Math.round(Math.min(edge,edge*ar)));c.height=Math.max(8,Math.round(Math.min(edge,edge/ar)));
+  if(gpuTiles&&src?.type==='video')return ledVideoTexture(p,src,c.width,c.height);
   const x=c.getContext('2d');x.imageSmoothingQuality='high';
   function draw(){
     const el=src&&src.ready?src.el:null,fw=el?(el.videoWidth||el.naturalWidth||0):0,fh=el?(el.videoHeight||el.naturalHeight||0):0;
@@ -4858,6 +5139,8 @@ function duplicateObj(o){
     d = addProjector(lib);
   } else if(o.type==='light'){
     d = addStageLight(o.params.fixture);
+  } else if(o.type==='fog'){
+    d = addFogMachine(o.params.machine);
   } else if(o.type==='surf'){
     d = o.params.kind==='model'
       ? addModelFromText(o.name, o.params.objText||'', o.params.unit, o.params.modelAssets)
@@ -5353,9 +5636,9 @@ function appendLiveCaptureControls(root,o,isLED,c){
     const hint=document.createElement('p');hint.className='quality-note';
     hint.textContent=isLED?'수신 크기와 LED 화면의 미리보기 해상도는 별개입니다.':'수신 해상도를 충분히 표시하려면 고화질로 보기를 선택하세요. 실제 표시 크기는 기기 성능과 투사 비율에 따라 달라집니다.';
     box.appendChild(hint);
-    if(!isLED&&stage.renderQuality!=='high'){
+    if(!isLED&&quality.choice!=='high'){
       const high=document.createElement('button');high.className='tbtn';high.type='button';high.textContent='고화질로 보기';
-      high.onclick=()=>{settleLightingCue(true,false);flushHistory();stage.renderQuality='high';applyRenderQuality();ensureContentAtlas(activeProjectors());commitHistory();scheduleAutosave();renderProps();updateQualityReadout();};box.appendChild(high);
+      high.onclick=()=>{setQuality('high');renderProps();};box.appendChild(high);
     }
   }
   root.appendChild(box);
@@ -5583,13 +5866,222 @@ function centerHit(o){
     mesh:tgtMesh,normal,nominal:true,transmission:photometry.transmission,unseen};
 }
 
-/* ---------- 화면에서 번지는 빛 ----------
-   투사된 영상과 LED가 주변 바닥·배우를 물들이는 한 번의 반사광을 근사합니다.
-   영상 색은 GPU 밉맵에서 바로 읽으므로 재생 중에도 따라옵니다. 수치 계산에는 들어가지 않습니다. */
+/* ---------- 튕기는 빛 ----------
+   첫 번째 반사: 투사된 영상·LED·조명 웅덩이를 작은 면광원으로 보고 픽셀마다 계산합니다. 영상 색은 GPU에서 바로 읽으므로 재생 중에도 따라옵니다.
+   두 번째 이후: 방을 100~250조각으로 나눠 GPU에서 서로 빛을 주고받게 한 뒤 방 안 격자에 담아 둡니다. 흰 벽 전시장처럼 여러 번 튕기는 곳도 실제에 가깝게 밝아집니다.
+   투사 조도 수치에는 들어가지 않습니다. */
 const bounceData=new Float32Array(BOUNCE_MAX*4*4);
 const bounceTexture=renderer.capabilities.isWebGL2?new THREE.DataTexture(bounceData,BOUNCE_MAX,4,THREE.RGBAFormat,THREE.FloatType):null;
 if(bounceTexture){bounceTexture.minFilter=bounceTexture.magFilter=THREE.NearestFilter;bounceTexture.generateMipmaps=false;bounceTexture.needsUpdate=true;shared.uBounce.value=bounceTexture;}
-const bounce={revision:-1,at:0,count:0,signature:''};
+const bounce={revision:-1,at:0,count:0,signature:'',gpuAt:0,seen:'',warm:false,leds:[]};
+const GI_MAX=256,GI_RECTS=8;
+const giData=new Float32Array(GI_MAX*3*4),giTexture=gpuTiles?new THREE.DataTexture(giData,GI_MAX,3,THREE.RGBAFormat,THREE.FloatType):null;
+if(giTexture){giTexture.minFilter=giTexture.magFilter=THREE.NearestFilter;giTexture.generateMipmaps=false;}
+const gi={patches:0,closed:false,min:new THREE.Vector3(),size:new THREE.Vector3(1,1,1),grid:new THREE.Vector3(6,4,6),key:'',volume:null,color:null,first:null,even:null,odd:null,rects:[]};
+const giUniforms={tPatch:{value:giTexture},tVpl:{value:null},tFirst:{value:null},tX:{value:null},tData:{value:bounceTexture},tAtlas:{value:null},uPatches:{value:0},uVpl:{value:0},uCell:{value:new THREE.Vector2(1,1)},uRects:{value:0},uClosed:{value:0},uAll:{value:0},
+  uRc:{value:Array.from({length:GI_RECTS},()=>new THREE.Vector3())},uRu:{value:Array.from({length:GI_RECTS},()=>new THREE.Vector3(1,0,0))},uRv:{value:Array.from({length:GI_RECTS},()=>new THREE.Vector3(0,1,0))},
+  uMin:{value:gi.min},uSize:{value:gi.size},uGrid:{value:gi.grid},tLed0:{value:null},tLed1:{value:null},tLed2:{value:null},tLed3:{value:null}};
+/* 벽·스크린처럼 큰 판이 두 지점 사이를 막는지 (연무 흐름도 함께 사용) */
+const GI_SEEN=`uniform int uRects; uniform vec3 uRc[${GI_RECTS}],uRu[${GI_RECTS}],uRv[${GI_RECTS}];
+float seen(vec3 a,vec3 b){ vec3 d=b-a;
+  for(int i=0;i<${GI_RECTS};i++){ if(i>=uRects)break; vec3 n=cross(uRu[i],uRv[i]); float q=dot(n,d); if(abs(q)<1e-7)continue; float t=dot(n,uRc[i]-a)/q; if(t<0.002||t>0.998)continue;
+    vec3 h=a+d*t-uRc[i]; if(abs(dot(h,uRu[i]))<dot(uRu[i],uRu[i])&&abs(dot(h,uRv[i]))<dot(uRv[i],uRv[i]))return 0.0; } return 1.0; }
+`;
+const GI_HEAD=`
+uniform sampler2D tPatch,tVpl,tFirst,tX; uniform int uPatches,uVpl; uniform float uClosed;
+vec4 patchAt(int i,float row){ return TEXLOD(tPatch,vec2((float(i)+0.5)/${GI_MAX}.0,(row+0.5)/3.0),0.0); }
+vec4 vplAt(int i,float row){ return TEXLOD(tVpl,vec2((float(i)+0.5)/${BOUNCE_MAX}.0,(row+0.5)/3.0),0.0); }
+${GI_SEEN}`;
+// 1) 면광원의 실제 색: 영상과 LED를 8×8로 나눠 읽어 평균 (가장 작은 밉맵은 기기마다 값이 달라 쓰지 않음)
+const giColorPass=gpuTiles&&fsMaterial(`uniform sampler2D tData,tAtlas,tLed0,tLed1,tLed2,tLed3; uniform int uVpl; uniform vec2 uCell;
+vec4 at(float x,float r){ return TEXLOD(tData,vec2(x,(r+0.5)/4.0),0.0); }
+#define MEAN(s,cell,f) for(int y=0;y<8;y++)for(int x=0;x<8;x++){ vec3 q=TEXLOD(s,t.xy+(vec2(float(x),float(y))-3.5)/8.0*cell,t.z).rgb; m+=f; }
+void main(){ float x=vUv.x; int row=int(gl_FragCoord.y); if(int(gl_FragCoord.x)>=uVpl){gl_FragColor=vec4(0.0);return;}
+  if(row<2){gl_FragColor=at(x,float(row));return;}
+  vec3 c=at(x,2.0).rgb; vec4 t=at(x,3.0);
+  if(t.w>0.5){ vec3 m=vec3(0.0); vec2 led=vec2(1.0,0.5);
+    if(t.w>4.5){MEAN(tLed3,led,toLinear(q))} else if(t.w>3.5){MEAN(tLed2,led,toLinear(q))} else if(t.w>2.5){MEAN(tLed1,led,toLinear(q))} else if(t.w>1.5){MEAN(tLed0,led,toLinear(q))} else {MEAN(tAtlas,uCell,q)}
+    c*=m/64.0; }
+  gl_FragColor=vec4(c,1.0); }`,giUniforms);
+// 2) 방 조각마다 첫 번째 반사가 닿는 양
+const giFirstPass=gpuTiles&&fsMaterial(GI_HEAD+`void main(){ int i=int(gl_FragCoord.x); if(i>=uPatches){gl_FragColor=vec4(0.0);return;} vec3 p=patchAt(i,0.0).xyz,n=patchAt(i,1.0).xyz,e=vec3(0.0);
+  for(int k=0;k<${BOUNCE_MAX};k++){ if(k>=uVpl)break; vec4 a=vplAt(k,0.0),b=vplAt(k,1.0); vec3 v=a.xyz-p; float d2=dot(v,v); vec3 l=v/sqrt(max(d2,1e-5)); float ce=-dot(b.xyz,l); ce=b.w>0.5?abs(ce):max(ce,0.0);
+    float cr=max(dot(n,l),0.0); if(ce*cr<=0.0)continue; e+=vplAt(k,2.0).rgb*a.w*ce*cr/(PI*d2+a.w)*seen(p,a.xyz+b.xyz*(dot(b.xyz,l)<0.0?0.03:-0.03)); }
+  gl_FragColor=vec4(e,1.0); }`,giUniforms);
+// 3) 조각끼리 주고받기 (여러 번 반복)
+const giSolvePass=gpuTiles&&fsMaterial(GI_HEAD+`void main(){ int i=int(gl_FragCoord.x); if(i>=uPatches){gl_FragColor=vec4(0.0);return;} vec3 p=patchAt(i,0.0).xyz,n=patchAt(i,1.0).xyz,sum=vec3(0.0); float S=0.0;
+  for(int j=0;j<${GI_MAX};j++){ if(j>=uPatches)break; if(j==i)continue; vec4 q=patchAt(j,0.0); vec3 d=q.xyz-p; float d2=dot(d,d); vec3 l=d/sqrt(max(d2,1e-6)); float a=dot(n,l); if(a<=0.0)continue; float b=-dot(patchAt(j,1.0).xyz,l); if(b<=0.0)continue;
+    float f=q.w*a*b/(PI*d2+q.w)*seen(p,q.xyz); S+=f; sum+=TEXLOD(tX,vec2((float(j)+0.5)/${GI_MAX}.0,0.5),0.0).rgb*f; }
+  if(uClosed>0.5)sum/=max(S,0.3);
+  gl_FragColor=vec4(patchAt(i,2.0).rgb*(TEXLOD(tFirst,vec2(vUv.x,0.5),0.0).rgb+sum),1.0); }`,giUniforms);
+// 4) 방 안 격자에 담기: 0~5 = 여섯 방향에서 받는 빛, 6 = 첫 번째 반사까지 더한 평균(연무용)
+const giVolumePass=gpuTiles&&fsMaterial(GI_HEAD+`uniform vec3 uMin,uSize,uGrid; uniform float uAll;
+void main(){ vec2 c=floor(gl_FragCoord.xy); int part=int(c.y/uGrid.z); vec3 p=uMin+(vec3(mod(c.x,uGrid.x),floor(c.x/uGrid.x),mod(c.y,uGrid.z))+0.5)/uGrid*uSize,plus[3],minus[3],e=vec3(0.0),Sp=vec3(0.0),Sm=vec3(0.0); int axis=part/2; float side=part%2==0?1.0:-1.0; vec3 ax=axis==0?vec3(1.0,0.0,0.0):axis==1?vec3(0.0,1.0,0.0):vec3(0.0,0.0,1.0);
+  for(int k=0;k<3;k++){plus[k]=vec3(0.0);minus[k]=vec3(0.0);}
+  for(int j=0;j<${GI_MAX};j++){ if(j>=uPatches)break; vec4 q=patchAt(j,0.0); vec3 d=q.xyz-p; float d2=dot(d,d); vec3 l=d/sqrt(max(d2,1e-6)); float b=-dot(patchAt(j,1.0).xyz,l); if(b<=0.0||(part<6&&dot(l,ax)*side<=0.0))continue;
+    float f=q.w*b/(PI*d2+q.w)*seen(p,q.xyz); vec3 L=TEXLOD(tX,vec2((float(j)+0.5)/${GI_MAX}.0,0.5),0.0).rgb*f,up=max(l,0.0),dn=max(-l,0.0);
+    Sp+=up*f; Sm+=dn*f; for(int k=0;k<3;k++){plus[k]+=L*up[k];minus[k]+=L*dn[k];} }
+  if(uClosed<0.5){Sp=vec3(1.0);Sm=vec3(1.0);} Sp=max(Sp,0.3); Sm=max(Sm,0.3);
+  if(part<6)e=side>0.0?(axis==0?plus[0]:axis==1?plus[1]:plus[2])/dot(Sp,ax):(axis==0?minus[0]:axis==1?minus[1]:minus[2])/dot(Sm,ax); else for(int k=0;k<3;k++)e+=(plus[k]/Sp[k]+minus[k]/Sm[k])/6.0;
+  if(part>5||uAll>0.5)for(int k=0;k<${BOUNCE_MAX};k++){ if(k>=uVpl)break; vec4 a=vplAt(k,0.0),b=vplAt(k,1.0); vec3 v=a.xyz-p; float d2=dot(v,v); vec3 l=v/sqrt(max(d2,1e-5)); float ce=-dot(b.xyz,l); ce=b.w>0.5?abs(ce):max(ce,0.0);
+    float cr=part<6?max(dot(l,ax)*side,0.0):(abs(l.x)+abs(l.y)+abs(l.z))/6.0; if(ce*cr<=0.0)continue; e+=vplAt(k,2.0).rgb*a.w*ce*cr/(PI*d2+a.w)*seen(p,a.xyz+b.xyz*(dot(b.xyz,l)<0.0?0.03:-0.03)); }
+  gl_FragColor=vec4(e,1.0); }`,giUniforms);
+
+/* 방을 이루는 큰 면들. u·v는 면의 반쪽 길이 벡터, 법선은 u×v */
+const giLinear=hex=>new THREE.Color(hex).convertSRGBToLinear();
+function giRect(c,u,v,color,extra){return {c:new THREE.Vector3(...c),u:new THREE.Vector3(...u),v:new THREE.Vector3(...v),color,...extra};}
+function giRoom(x0,x1,y0,y1,z0,z1,colors){   // 안쪽을 보는 상자. colors = {floor,ceiling,back,front,left,right}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,cz=(z0+z1)/2,hx=(x1-x0)/2,hy=(y1-y0)/2,hz=(z1-z0)/2,list=[];
+  const add=(key,c,u,v)=>{if(colors[key])list.push(giRect(c,u,v,colors[key],{floor:key==='floor'}));};
+  add('floor',[cx,y0,cz],[0,0,hz],[hx,0,0]);add('ceiling',[cx,y1,cz],[hx,0,0],[0,0,hz]);add('back',[cx,cy,z0],[hx,0,0],[0,hy,0]);add('front',[cx,cy,z1],[-hx,0,0],[0,hy,0]);add('left',[x0,cy,cz],[0,0,-hz],[0,hy,0]);add('right',[x1,cy,cz],[0,0,hz],[0,hy,0]);
+  return list;
+}
+function giPanelOf(mesh,w,h,color,extra){
+  mesh.updateMatrixWorld(true);const e=mesh.matrixWorld.elements,s=extra?.dy||0;
+  return {c:new THREE.Vector3(e[12]+e[4]*s,e[13]+e[5]*s,e[14]+e[6]*s),u:new THREE.Vector3(e[0],e[1],e[2]).multiplyScalar(w/2),v:new THREE.Vector3(e[4],e[5],e[6]).multiplyScalar(h/2),color,both:true,...extra};
+}
+/* 지금 장면의 면 목록: 방 + 기본 벽·바닥 + 큰 가벽·LED */
+function giSurfaces(){
+  const list=venue.rects.slice(),closed=venue.rects.length>0;
+  if(stage.floorOn&&!closed){const f=new THREE.Color(stage.floorRefl/100,stage.floorRefl/100,stage.floorRefl/100);list.push(giRect([0,.01,0],[0,0,stage.stageD/2],[stage.stageW/2,0,0],f));}
+  if(stage.wallOn)list.push(giPanelOf(sysWall,stage.wallW,stage.wallH,giLinear(0xEDEDEA),{blocks:true}));
+  objects.forEach(o=>{
+    if(!o.visible)return;const p=o.params;
+    if(o.type==='led'&&p.w*p.h>1.5)list.push(giPanelOf(o.mesh,p.w,p.h,new THREE.Color(.02,.02,.02),{blocks:true}));
+    else if(o.type==='surf'&&p.kind==='wall'&&p.w*p.h>1.5)list.push(giPanelOf(o.mesh,p.w,p.h,giLinear(surfaceColor(p)),{blocks:true}));
+  });
+  return {list,closed};
+}
+function rebuildGIPatches(){
+  const {list,closed}=giSurfaces(),area=r=>4*r.u.length()*r.v.length()*(r.both?2:1),total=list.reduce((s,r)=>s+area(r),0);
+  let size=Math.max(.9,Math.sqrt(total/150)),cells;
+  for(let tries=0;tries<8;tries++){   // 조각 수가 한도를 넘지 않을 때까지 크기를 키움
+    cells=list.map(r=>[Math.max(1,Math.round(2*r.u.length()/size)),Math.max(1,Math.round(2*r.v.length()/size))]);
+    if(cells.reduce((s,[a,b],i)=>s+a*b*(list[i].both?2:1),0)<=GI_MAX-4)break;size*=1.14;
+  }
+  const n=new THREE.Vector3(),p=new THREE.Vector3(),floorTone=stage.floorRefl/100;let k=0;
+  list.forEach((r,i)=>{
+    const [a,b]=cells[i],patchArea=4*r.u.length()*r.v.length()/(a*b);n.crossVectors(r.u,r.v).normalize();
+    for(const side of r.both?[1,-1]:[1])for(let y=0;y<b;y++)for(let x=0;x<a;x++){
+      if(k>=GI_MAX)return;
+      p.copy(r.c).addScaledVector(r.u,(2*x+1)/a-1).addScaledVector(r.v,(2*y+1)/b-1).addScaledVector(n,.02*side);
+      let c=r.color;
+      if(r.floor&&stage.floorOn&&Math.abs(p.x)<stage.stageW/2&&Math.abs(p.z)<stage.stageD/2&&p.y>-.1)c={r:floorTone,g:floorTone,b:floorTone};
+      giData.set([p.x,p.y,p.z,patchArea],k*4);giData.set([n.x*side,n.y*side,n.z*side,0],(GI_MAX+k)*4);giData.set([c.r,c.g,c.b,1],(GI_MAX*2+k)*4);k++;
+    }
+  });
+  gi.patches=k;gi.closed=closed;gi.rects=list.filter(r=>r.blocks).sort((a,b)=>area(b)-area(a)).slice(0,GI_RECTS);
+  if(closed){gi.min.copy(venue.min);gi.min.y=Math.max(venue.min.y,-1);gi.size.copy(venue.max).sub(gi.min);}
+  else{const e=venueExtent();gi.min.set(-e.side-1,0,e.back-1);gi.size.set(2*e.side+2,e.height,e.front-e.back+2);}
+  const count=(v,step,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(v/step)));
+  gi.grid.set(count(gi.size.x,1.7,4,14),count(gi.size.y,1.5,3,6),count(gi.size.z,1.7,4,16));
+  if(giTexture)giTexture.needsUpdate=true;
+  const u=giUniforms;u.uPatches.value=k;u.uClosed.value=closed?1:0;u.uRects.value=gi.rects.length;
+  gi.rects.forEach((r,i)=>{u.uRc.value[i].copy(r.c);u.uRu.value[i].copy(r.u);u.uRv.value[i].copy(r.v);});
+}
+function ensureGITargets(){
+  const make=(w,h,filter)=>new THREE.WebGLRenderTarget(w,h,{format:THREE.RGBAFormat,type:THREE.HalfFloatType,minFilter:filter,magFilter:filter,depthBuffer:false,stencilBuffer:false});
+  if(!gi.color){gi.color=make(BOUNCE_MAX,3,THREE.NearestFilter);for(const k of ['first','even','odd'])gi[k]=make(GI_MAX,1,THREE.NearestFilter);}
+  const w=gi.grid.x*gi.grid.y,h=gi.grid.z*7;
+  if(!gi.volume||gi.volume.width!==w||gi.volume.height!==h){gi.volume?.dispose();gi.volume=make(w,h,THREE.LinearFilter);}
+}
+/* GPU에서 색 → 첫 반사 → 주고받기 → 격자 순서로 갱신 */
+function runBounceGPU(rounds){
+  if(!gpuTiles||!bounceTexture)return;
+  ensureGITargets();const u=giUniforms,auto=renderer.autoClear;renderer.autoClear=false;
+  u.uVpl.value=bounce.count;u.tAtlas.value=shared.uAtlas.value;for(let i=0;i<4;i++)u['tLed'+i].value=bounce.leds[i]?.mesh.material.map||null;
+  u.uAll.value=fxLevel().near?0:1;
+  fsPass(giColorPass,gi.color);u.tVpl.value=gi.color.texture;fsPass(giFirstPass,gi.first);u.tFirst.value=gi.first.texture;
+  if(!bounce.warm){renderer.setRenderTarget(gi.even);renderer.setClearColor(0x000000,0);renderer.clear();}
+  for(let i=0;i<rounds;i++){u.tX.value=gi.even.texture;fsPass(giSolvePass,gi.odd);[gi.even,gi.odd]=[gi.odd,gi.even];}
+  u.tX.value=gi.even.texture;fsPass(giVolumePass,gi.volume);bounce.warm=true;
+  renderer.setRenderTarget(null);renderer.autoClear=auto;
+  shared.uBounce.value=gi.color.texture;shared.uBounceRows.value=3;shared.uNear.value=fxLevel().near?1:0;shared.uGI.value=gi.volume.texture;shared.uGIMin.value.copy(gi.min);shared.uGISize.value.copy(gi.size);shared.uGIGrid.value.copy(gi.grid);shared.uGIOn.value=1;
+}
+/* 표적을 벗어난 빛이 닿는 방의 면 (공연장 벽은 투사 대상이 아니지만 빛은 받음) */
+function venueHit(origin,direction){
+  let best=null;const n=new THREE.Vector3(),h=new THREE.Vector3();
+  for(const r of venue.rects){
+    n.crossVectors(r.u,r.v).normalize();const q=n.dot(direction);if(Math.abs(q)<1e-6)continue;const t=n.dot(h.copy(r.c).sub(origin))/q;if(t<.05||(best&&t>=best.distance))continue;
+    h.copy(origin).addScaledVector(direction,t).sub(r.c);if(Math.abs(h.dot(r.u))>r.u.lengthSq()||Math.abs(h.dot(r.v))>r.v.lengthSq())continue;
+    best={distance:t,point:h.clone().add(r.c),normal:n.clone().multiplyScalar(q>0?-1:1),color:r.color};
+  }
+  return best;
+}
+function bounceReady(now){return gpuTiles&&(bounce.seen!==contentStamp())&&now-bounce.gpuAt>(fxLevel().near?45:95);}
+/* 재생 중인 영상이 바뀌었는지: 칸과 LED의 마지막 프레임 번호 */
+function contentStamp(){let s=tileFrame.join()+'|'+tileOwner.join();for(const o of bounce.leds)s+='|'+(o._ledFrame||0);return s;}
+function updateBounce(now,force){
+  const stale=force||bounce.revision!==shadowSerial||bounce.signature!==bounceSignature();
+  if(!stale){if(bounceReady(now)){bounce.seen=contentStamp();bounce.gpuAt=now;runBounceGPU(2);}return;}
+  if(!force&&now-bounce.at<90)return;
+  const moved=force||bounce.revision!==shadowSerial||gi.key!==venue.key;gi.key=venue.key;
+  bounce.at=now;bounce.revision=shadowSerial;bounce.signature=bounceSignature();
+  const act=activeProjectors(),mode=shared.uMode.value;let n=0,peak=0;
+  const put=(row,a,b,c,d)=>{const i=(row*BOUNCE_MAX+n)*4;bounceData[i]=a;bounceData[i+1]=b;bounceData[i+2]=c;bounceData[i+3]=d;};
+  const columns=act.length>2?2:4,rows=2,lit=activeStageLights(),targets=act.length||lit.length?projectionTargets():[];
+  const floorTint=()=>{const f=stage.floorRefl/100;return [f,f,f];},tintOf=(mesh,target)=>{
+    if(mesh===sysFloor)return floorTint();
+    if(target){const col=giLinear(surfaceColor(target.params));return [col.r,col.g,col.b];}
+    return [1,1,1];
+  };
+  giUniforms.uCell.value.set(1/(atlasLayout.cols*columns),1/(atlasLayout.rows*rows));
+  act.forEach((o,index)=>{
+    const lumens=effLumens(o);
+    for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
+      const u=(c+.5)/columns,v=(r+.5)/rows,pr=projectorRay(o,u,v),scale=pr.direction.dot(o._forward);
+      const cast=new THREE.Raycaster(pr.origin,pr.direction,.3/scale,120/scale),hit=cast.intersectObjects(targets,false)[0];
+      const room=hit&&hit.face?null:venueHit(pr.origin,pr.direction);
+      if(!room&&(!hit||!hit.face))continue;
+      const point=room?room.point:hit.point,d=point.clone().sub(pr.origin).dot(o._forward),normal=room?room.normal:hit.face.normal.clone().transformDirection(hit.object.matrixWorld),
+        rear=room?false:surfaceSides(hit.object,normal,hit.point,pr.direction).rear,cosine=-normal.dot(pr.direction);
+      const target=room?null:objects.find(x=>x.mesh===hit.object);
+      if(target?.type==='led')continue;
+      const E=lumens/(4*d*d*o._tanH*o._tanV)*Math.abs(cosine)*(cosine<0?(rear?.75:0):1);
+      if(!room){if(hit.object!==sysFloor)peak=Math.max(peak,E*.80);else peak=Math.max(peak,E*.35);}
+      if(E<=0||n>=BOUNCE_MAX-16)continue;
+      const tint=room?[room.color.r,room.color.g,room.color.b]:tintOf(hit.object,target);
+      const area=(2*d*o._tanH/columns)*(2*d*o._tanV/rows)/Math.max(.2,Math.abs(cosine)),facing=cosine>=0?1:-1;
+      put(0,point.x,point.y,point.z,area);
+      put(1,normal.x*facing,normal.y*facing,normal.z*facing,rear?1:0);
+      const useAtlas=mode===0&&shared.uHasC.value[index]>.5&&fx.ok;
+      const grid=mode===0&&!useAtlas?[.03,.10,.07]:[1,1,1];
+      put(2,tint[0]*E*grid[0],tint[1]*E*grid[1],tint[2]*E*grid[2],0);
+      const fi=index,cellX=fi%atlasLayout.cols,cellY=atlasLayout.rows-1-Math.floor(fi/atlasLayout.cols);
+      put(3,(cellX+u)/atlasLayout.cols,(cellY+v)/atlasLayout.rows,Math.max(0,Math.log2(atlasLayout.tileW/columns/8)),useAtlas?1:0);
+      n++;
+    }
+  });
+  bounce.leds=objects.filter(o=>o.type==='led'&&o.visible).slice(0,4);
+  bounce.leds.forEach((o,slot)=>{
+    if(n>BOUNCE_MAX-10)return;
+    const p=o.params,level=o.mesh.material.uniforms.uLevel.value*exposure.value,map=o.mesh.material.map,width=map?.image?.width||512,color=gpuTiles?[1,1,1]:ledAverageColor(o);
+    const normal=new THREE.Vector3(0,0,1).transformDirection(o.mesh.matrixWorld);
+    for(const s of [-.25,.25]){
+      const centre=new THREE.Vector3(0,s*p.h,0).applyMatrix4(o.mesh.matrixWorld);
+      put(0,centre.x,centre.y,centre.z,p.w*p.h/2);put(1,normal.x,normal.y,normal.z,0);put(2,color[0]*level,color[1]*level,color[2]*level,0);
+      put(3,.5,.5+s,Math.max(0,Math.log2(width/8)),gpuTiles&&map?2+slot:0);n++;
+    }
+  });
+  const solid=targets.filter(m=>!HUMAN_KINDS.includes(objects.find(o=>o.mesh===m)?.params.kind));
+  const strength=o=>o.params.intensity*(STAGE_LIGHT_LIB.find(i=>i.kind===o.params.fixture)?.referenceFlux||1);
+  (lit.length>12?lit.slice().sort((a,b)=>strength(b)-strength(a)):lit).forEach(o=>{
+    const optic=stageLightOptics(o.params),down=-o._forward.y,d=down>.08?Math.min(30,o.mesh.position.y/down):12;peak=Math.max(peak,optic.power/Math.max(d*d,1)*.20);   // 무대 조명도 노출 기준에 참고
+    if(n>=BOUNCE_MAX||optic.type===1&&(optic.cuts[0]+optic.cuts[1]>=1||optic.cuts[2]+optic.cuts[3]>=1))return;
+    // 조명 웅덩이 하나를 면광원 하나로
+    const hit=new THREE.Raycaster(o.mesh.position,o._forward,.05,60).intersectObjects(solid,false)[0],room=venueHit(o.mesh.position,o._forward),near=hit?.face&&(!room||hit.distance<=room.distance+.05)?hit:room;if(!near)return;
+    const normal=near===room?room.normal:hit.face.normal.clone().transformDirection(hit.object.matrixWorld),cosine=-normal.dot(o._forward),facing=cosine>=0?1:-1;
+    const target=near===room?null:objects.find(x=>x.mesh===hit.object);if(target?.type==='led')return;
+    const tint=near===room?[room.color.r,room.color.g,room.color.b]:tintOf(hit.object,target),dist=near.distance,core=Math.pow((2-Math.max(.03,optic.edge*.85))/2,2)*(1-optic.cuts[0]-optic.cuts[1])*(1-optic.cuts[2]-optic.cuts[3]);
+    const area=Math.PI*Math.pow(dist*optic.tan,2)*optic.ellipse*core/Math.max(.2,Math.abs(cosine)),E=optic.power/(dist*dist)*Math.abs(cosine)*.83,c=giLinear(o.params.color);
+    put(0,near.point.x,near.point.y,near.point.z,Math.max(.02,area));put(1,normal.x*facing,normal.y*facing,normal.z*facing,0);put(2,tint[0]*c.r*E,tint[1]*c.g*E,tint[2]*c.b*E,0);put(3,0,0,0,0);n++;
+  });
+  exposure.peak=peak;bounce.count=n;shared.uBounceCount.value=bounceTexture?n:0;
+  if(bounceTexture)bounceTexture.needsUpdate=true;
+  if(gpuTiles){if(moved)rebuildGIPatches();bounce.seen=contentStamp();bounce.gpuAt=now;runBounceGPU(moved?7:4);}
+  invalidateView();
+}
+/* 그래픽카드 합성을 못 쓰는 기기용: LED 평균색을 작은 캔버스로 읽음 */
 function ledAverageColor(o){
   const map=o.mesh.material.map,canvas=map?.image;if(!canvas)return [0,0,0];
   if(!ledAverageColor.ctx){const c=document.createElement('canvas');c.width=c.height=4;ledAverageColor.ctx=c.getContext('2d',{willReadFrequently:true});}
@@ -5600,59 +6092,259 @@ function ledAverageColor(o){
     return sum;
   }catch(_){return [.2,.2,.2];}
 }
-function updateBounce(now,force){
-  if(!force&&(bounce.revision===shadowSerial&&bounce.signature===bounceSignature())){return;}
-  if(!force&&now-bounce.at<90)return;
-  bounce.at=now;bounce.revision=shadowSerial;bounce.signature=bounceSignature();
-  const act=activeProjectors(),mode=shared.uMode.value;let n=0,peak=0;
-  const put=(row,a,b,c,d)=>{const i=(row*BOUNCE_MAX+n)*4;bounceData[i]=a;bounceData[i+1]=b;bounceData[i+2]=c;bounceData[i+3]=d;};
-  const columns=act.length>2?2:4,rows=2,targets=act.length?projectionTargets():[];
-  act.forEach((o,index)=>{
-    const lumens=effLumens(o);
-    for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
-      const u=(c+.5)/columns,v=(r+.5)/rows,pr=projectorRay(o,u,v),scale=pr.direction.dot(o._forward);
-      const cast=new THREE.Raycaster(pr.origin,pr.direction,.3/scale,120/scale),hit=cast.intersectObjects(targets,false)[0];
-      if(!hit||!hit.face)continue;
-      const d=hit.point.clone().sub(pr.origin).dot(o._forward),normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld),{rear}=surfaceSides(hit.object,normal,hit.point,pr.direction),cosine=-normal.dot(pr.direction);
-      const target=objects.find(x=>x.mesh===hit.object);
-      if(target?.type==='led')continue;
-      const E=lumens/(4*d*d*o._tanH*o._tanV)*Math.abs(cosine)*(cosine<0?(rear?.75:0):1);
-      if(hit.object!==sysFloor)peak=Math.max(peak,E*.80);else peak=Math.max(peak,E*.35);
-      if(E<=0||n>=BOUNCE_MAX-8)continue;
-      let tint=[1,1,1];
-      if(hit.object===sysFloor){const f=stage.floorRefl/100;tint=[f,f,f];}
-      else if(target){const col=new THREE.Color(surfaceColor(target.params)).convertSRGBToLinear();tint=[col.r,col.g,col.b];}
-      const area=(2*d*o._tanH/columns)*(2*d*o._tanV/rows)/Math.max(.2,Math.abs(cosine)),facing=cosine>=0?1:-1;
-      put(0,hit.point.x,hit.point.y,hit.point.z,area);
-      put(1,normal.x*facing,normal.y*facing,normal.z*facing,rear?1:0);
-      const useAtlas=mode===0&&shared.uHasC.value[index]>.5&&fx.ok;
-      const grid=mode===0&&!useAtlas?[.03,.10,.07]:[1,1,1];
-      put(2,tint[0]*E*grid[0],tint[1]*E*grid[1],tint[2]*E*grid[2],0);
-      const fi=index,cellX=fi%atlasLayout.cols,cellY=atlasLayout.rows-1-Math.floor(fi/atlasLayout.cols);
-      put(3,(cellX+u)/atlasLayout.cols,(cellY+v)/atlasLayout.rows,Math.max(0,Math.log2(atlasLayout.tileW/columns)),useAtlas?1:0);
-      n++;
-    }
-  });
-  objects.filter(o=>o.type==='led'&&o.visible).slice(0,4).forEach(o=>{
-    if(n>BOUNCE_MAX-2)return;
-    const color=ledAverageColor(o),p=o.params,level=o.mesh.material.uniforms.uLevel.value*exposure.value;
-    const normal=new THREE.Vector3(0,0,1).transformDirection(o.mesh.matrixWorld);
-    for(const s of [-.25,.25]){
-      const centre=new THREE.Vector3(0,s*p.h,0).applyMatrix4(o.mesh.matrixWorld);
-      put(0,centre.x,centre.y,centre.z,p.w*p.h/2);put(1,normal.x,normal.y,normal.z,0);put(2,color[0]*level,color[1]*level,color[2]*level,0);put(3,0,0,0,0);n++;
-    }
-  });
-  // 무대 조명도 노출 기준에 참고: 조명 웅덩이가 조금 밝게 타는 정도로
-  activeStageLights().forEach(o=>{
-    const optic=stageLightOptics(o.params),down=-o._forward.y,d=down>.08?Math.min(30,o.mesh.position.y/down):12;peak=Math.max(peak,optic.power/Math.max(d*d,1)*.20);
-  });
-  exposure.peak=peak;bounce.count=n;shared.uBounceCount.value=bounceTexture?n:0;
-  if(bounceTexture)bounceTexture.needsUpdate=true;
-  invalidateView();
-}
 function bounceSignature(){
-  return shared.uMode.value+'|'+stage.derate+'|'+Math.round(exposure.target)+'|'+atlasLayout.cols+'x'+atlasLayout.rows+'x'+atlasLayout.tileW+'|'
-    +objects.map(o=>o.type==='proj'?o.id+':'+o.visible+o.params.on+o.params.output+o.params.lumens+testPatternOf(o)+!!o.content?.ready:o.type==='light'?o.id+':'+o.visible+o.params.on+Math.round(o.params.intensity)+o.params.beamAngle:o.type==='led'?o.id+':'+o.visible+(o._ledSerial||0)+o.params.nits:'').join(',');
+  return shared.uMode.value+'|'+stage.derate+'|'+Math.round(exposure.target)+'|'+atlasLayout.cols+'x'+atlasLayout.rows+'x'+atlasLayout.tileW+'|'+venue.key+'|'+qualityKey()+'|'
+    +objects.map(o=>o.type==='proj'?o.id+':'+o.visible+o.params.on+o.params.output+o.params.lumens+testPatternOf(o)+!!o.content?.ready:o.type==='light'?o.id+':'+o.visible+o.params.on+Math.round(o.params.intensity)+o.params.beamAngle+o.params.color+o.params.edge+o.params.shutterLeft+o.params.shutterRight+o.params.shutterTop+o.params.shutterBottom:o.type==='led'?o.id+':'+o.visible+(gpuTiles?'':o._ledSerial||0)+o.params.nits:'').join(',');
+}
+/* ---------- 연무의 흐름과 빛 ----------
+   무대를 20~40cm 칸으로 나눈 격자에서 연무가 밀리고, 가라앉고, 흩어지는 것을 GPU로 계산합니다.
+   채널: R 헤이저가 막 뿜은 연무, G 포그, B 로우포그. 오래된 헤이저 연무는 방 전체에 고르게 섞인 것으로 보고 '연무' 농도에 더합니다.
+   공연장의 실제 기류를 예측하는 것이 아니라 종류별 성격과 화면에 주는 영향을 보기 위한 근사입니다. */
+const fogOK=gpuTiles&&!!hazeNoiseTexture;
+const fogState={active:false,a:null,b:null,light:null,grid:new THREE.Vector3(8,8,8),tiles:new THREE.Vector2(1,1),min:shared.uFogMin.value,max:shared.uFogMax.value,key:'',clock:0,last:0,owed:0,prefill:0,room:0,offFor:0,lightSerial:-1,dirty:true,sig:'',sigAt:0};
+const FOG_LOSS=.3;   // 방에 섞인 연무가 빛을 실제로 줄이는 비율. 빔은 사진처럼 잘 보이도록 조금 진하게 그림
+const FOG_GRID=`uniform sampler2D tFog; uniform vec3 uFogMin,uFogMax,uFGrid; uniform vec2 uFTiles; uniform sampler3D tNoise; uniform vec3 uFDrift;
+vec4 fogAt(vec3 p){ vec3 g=clamp((p-uFogMin)/(uFogMax-uFogMin)*uFGrid-0.5,vec3(0.0),uFGrid-1.0); float y0=floor(g.y),y1=min(y0+1.0,uFGrid.y-1.0); vec2 S=uFTiles*uFGrid.xz;
+  return mix(TEXLOD(tFog,(vec2(mod(y0,uFTiles.x),floor(y0/uFTiles.x))*uFGrid.xz+g.xz+0.5)/S,0.0),TEXLOD(tFog,(vec2(mod(y1,uFTiles.x),floor(y1/uFTiles.x))*uFGrid.xz+g.xz+0.5)/S,0.0),g.y-y0); }
+// 1 m를 지날 때 빛이 흩어지는 정도. 격자보다 고운 결은 3D 노이즈로 더함
+float fogSigma(vec3 p){ vec4 d=fogAt(p); if(d.r+d.g+d.b<0.004)return 0.0; vec3 e=(p-uFogMin)*(uFogMax-p); d*=smoothstep(0.0,0.6,min(e.x,e.z)/(uFogMax.x-uFogMin.x)*2.0);
+  float a=textureLod(tNoise,p*vec3(0.34,0.44,0.34)+uFDrift,0.0).r,b=textureLod(tNoise,p*vec3(0.93,1.15,0.93)-uFDrift*2.3,0.0).r,n=a*0.58+b*0.42;
+  float wisp=smoothstep(0.34,0.66,n+0.10*min(d.g,1.5)),low=smoothstep(0.36,0.62,n),b2=max(d.b*(0.45+1.1*low)-0.16*(1.0-low)*smoothstep(0.05,0.45,p.y),0.0);   // 로우포그 윗면은 뭉게뭉게
+  return 0.30*d.r*(0.55+0.9*n)+1.45*d.g*(0.22+1.25*wisp)+2.6*b2; }
+`;
+const fogUniforms={tFog:{value:null},uFogMin:shared.uFogMin,uFogMax:shared.uFogMax,uFGrid:{value:fogState.grid},uFTiles:{value:fogState.tiles},tNoise:{value:hazeNoiseTexture},uFDrift:{value:new THREE.Vector3()},
+  uDt:{value:.033},uTime:{value:0},uAir:{value:.3},uMachines:{value:0},uMPos:{value:Array.from({length:MAX_FOG},()=>new THREE.Vector4())},uMDir:{value:Array.from({length:MAX_FOG},()=>new THREE.Vector4())},uMOut:{value:Array.from({length:MAX_FOG},()=>new THREE.Vector4())},
+  uRects:giUniforms.uRects,uRc:giUniforms.uRc,uRu:giUniforms.uRu,uRv:giUniforms.uRv};
+const fogMovePass=fogOK&&fsMaterial(`precision highp sampler3D;
+${FOG_GRID}${GI_SEEN}
+uniform float uDt,uTime,uAir; uniform int uMachines; uniform vec4 uMPos[${MAX_FOG}],uMDir[${MAX_FOG}],uMOut[${MAX_FOG}];   // 위치·종류, 방향·세기, 분사량·굵기·거리
+float N(vec3 q){ return textureLod(tNoise,q,0.0).r-0.5; }
+void main(){
+  vec2 c=floor(gl_FragCoord.xy),tile=floor(c/uFGrid.xz); float y=tile.x+tile.y*uFTiles.x; if(y>=uFGrid.y){gl_FragColor=vec4(0.0);return;}
+  vec3 cell=(uFogMax-uFogMin)/uFGrid,p=uFogMin+(vec3(c.x-tile.x*uFGrid.x,y,c.y-tile.y*uFGrid.z)+0.5)*cell;
+  // 천천히 도는 공기
+  vec3 q=p*vec3(0.10,0.15,0.10)+vec3(0.0,uTime*0.010,uTime*0.006),r=p*0.31+vec3(uTime*0.019,-uTime*0.015,0.0);
+  vec3 air=vec3(N(q),N(q+vec3(0.37,0.11,0.71)),N(q+vec3(0.83,0.57,0.29)))*vec3(1.1,0.40,1.1)+vec3(N(r),N(r+vec3(0.31,0.73,0.17)),N(r+vec3(0.61,0.23,0.89)))*vec3(0.75,0.55,0.75);
+  air=air*(0.40+1.3*uAir)+vec3(0.12,0.0,0.06)*uAir;
+  // 장비가 미는 바람과 새로 뿜는 양
+  vec3 jet=vec3(0.0),add=vec3(0.0);
+  for(int m=0;m<${MAX_FOG};m++){ if(m>=uMachines)break; vec3 d=p-uMPos[m].xyz,f=uMDir[m].xyz; float x=dot(d,f); vec3 s=d-f*x; float w=uMOut[m].y+0.24*max(x,0.0),L=uMOut[m].z;
+    jet+=f*uMDir[m].w*exp(-dot(s,s)/(w*w))*smoothstep(-0.4,0.05,x)/(1.0+x*x/(L*L));
+    vec3 o=d-f*0.12; float k=uMOut[m].x*exp(-dot(o,o)/(uMOut[m].y*uMOut[m].y))*uDt; if(uMPos[m].w<0.5)add.r+=k; else if(uMPos[m].w<1.5)add.g+=k; else add.b+=k; }
+  vec4 here=fogAt(p); vec3 lo=uFogMin+cell*0.5,hi=uFogMax-cell*0.5;
+  vec3 vr=air*1.5+jet*0.9, vg=air+jet+vec3(0.0,0.05+0.10*min(here.g,1.0),0.0)*smoothstep(4.5,1.0,p.y);
+  // 로우포그: 차가워서 가라앉고, 바닥에서는 옅은 쪽으로 퍼짐
+  vec3 h=vec3(cell.x*1.5,0.0,cell.z*1.5); float sink=smoothstep(0.10,0.55,p.y);
+  vec2 slope=vec2(fogAt(p+h.xyy).b-fogAt(p-h.xyy).b,fogAt(p+h.yyz).b-fogAt(p-h.yyz).b)/(here.b+0.22); float slide=length(slope);
+  vec3 vb=vec3(air.x*0.45,-0.95*sink,air.z*0.45)+jet*vec3(1.0,0.35,1.0); vb.xz-=slope/max(slide,1e-4)*min(slide*0.85,1.0)*(1.0-0.7*sink);
+  vec3 pr=clamp(p-vr*uDt,lo,hi),pg=clamp(p-vg*uDt,lo,hi),pb=clamp(p-vb*uDt,lo,hi); if(uRects>0){ if(seen(p,pg)<0.5)pg=p; if(seen(p,pb)<0.5)pb=p; }
+  float vent=0.45+1.5*uAir; vec3 keep=exp(-uDt*vec3(0.16+0.10*vent,0.036*vent,(0.030+0.22*smoothstep(0.7,1.6,p.y))*vent));
+  gl_FragColor=vec4(min(vec3(fogAt(pr).r,fogAt(pg).g,fogAt(pb).b)*keep+add,vec3(6.0)),1.0);
+}`,fogUniforms);
+/* 광원마다: 빛이 나아가며 연무에 잃는 양을 거리 네 지점에서 기록 */
+const fogLightUniforms=Object.assign({uPShift:{value:Array.from({length:MAXP},()=>new THREE.Vector2())},uNum:shared.uNum,uPos:shared.uPos,uDir:shared.uDir,uRight:shared.uRight,uUp:shared.uUp,uTanH:shared.uTanH,uTanV:shared.uTanV},stageLightUniforms,fogUniforms);
+const fogLightPass=fogOK&&fsMaterial(`precision highp sampler3D;
+${FOG_GRID}${STAGE_LIGHT_FRAG_DECL}
+uniform int uNum; uniform vec3 uPos[${MAXP}],uDir[${MAXP}],uRight[${MAXP}],uUp[${MAXP}]; uniform float uTanH[${MAXP}],uTanV[${MAXP}]; uniform vec2 uPShift[${MAXP}];
+void main(){
+  vec2 g=vUv*vec2(8.0,5.0),t=floor(g),n=fract(g)*2.0-1.0; int i=int(t.x+t.y*8.0); vec3 o,d;
+  if(i<${MAXP}){ if(i>=uNum){gl_FragColor=vec4(0.0);return;} o=uPos[i]; d=uDir[i]+uRight[i]*(n.x+2.0*uPShift[i].x)*uTanH[i]+uUp[i]*(n.y+2.0*uPShift[i].y)*uTanV[i]; }
+  else{ int j=i-${MAXP}; if(j>=uStageLightCount){gl_FragColor=vec4(0.0);return;} vec4 lr=stageLightVector(6.0,j); o=stageLightVector(4.0,j).xyz; d=stageLightVector(5.0,j).xyz+lr.xyz*lr.w*n.x+stageLightVector(7.0,j).xyz*lr.w*n.y; }
+  vec3 inv=1.0/(abs(d)+1e-5)*(step(vec3(0.0),d)*2.0-1.0),s=(uFogMin-o)*inv,e=(uFogMax-o)*inv,lo=min(s,e),hi=max(s,e); float a0=max(0.0,max(lo.x,max(lo.y,lo.z))),a1=min(hi.x,min(hi.y,hi.z)),sum=0.0; vec4 r=vec4(0.0);
+  if(a1>a0){ float h=(a1-a0)/20.0,k=h*length(d)*0.72; for(int m=0;m<20;m++){ sum+=fogSigma(o+d*(a0+(float(m)+0.5)*h))*k; if(m==4)r.x=sum; if(m==9)r.y=sum; if(m==14)r.z=sum; } r.w=sum; }
+  gl_FragColor=r; }`,fogLightUniforms);
+/* 화면의 점마다: 어느 거리에서 연무를 만나는지 (전체의 10·50·90% 지점)와 총량 */
+const fogViewPass=fogOK&&fsMaterial(`precision highp sampler3D;
+${FOG_GRID}
+uniform sampler2D tND; uniform vec2 uTan2; uniform mat4 uCamM; uniform vec3 uCamP; uniform float uJit; uniform int uN;
+void main(){
+  vec3 d=normalize((uCamM*vec4((vUv*2.0-1.0)*uTan2,-1.0,0.0)).xyz),f=-normalize(uCamM[2].xyz); float z=TEXLOD(tND,vUv,0.0).w;
+  vec3 inv=1.0/(abs(d)+1e-5)*(step(vec3(0.0),d)*2.0-1.0),s=(uFogMin-uCamP)*inv,e=(uFogMax-uCamP)*inv,lo=min(s,e),hi=max(s,e);
+  float t0=max(0.05,max(lo.x,max(lo.y,lo.z))),t1=min((z>0.0?z:400.0)/max(dot(d,f),0.05),min(hi.x,min(hi.y,hi.z))); gl_FragColor=vec4(0.0); if(t1<=t0)return;
+  float acc[41],h=(t1-t0)/float(uN),n=fract(ign(gl_FragCoord.xy)+uJit*0.618034); acc[0]=0.0;
+  for(int i=0;i<40;i++){ if(i>=uN)break; acc[i+1]=acc[i]+fogSigma(uCamP+d*(t0+(float(i)+n)*h))*h; }
+  float T=acc[uN]; if(T<0.002)return; vec3 g=vec3(0.1,0.5,0.9)*T,q=vec3(t1);
+  for(int i=0;i<40;i++){ if(i>=uN)break; float a=acc[i],b=acc[i+1]; q=mix(q,vec3(t0)+(float(i)+(g-a)/max(b-a,1e-6))*h,step(vec3(a),g)*(1.0-step(vec3(b),g))); }
+  gl_FragColor=vec4(q,T); }`,Object.assign({tND:{value:null},uTan2:{value:new THREE.Vector2()},uCamM:{value:new THREE.Matrix4()},uCamP:{value:new THREE.Vector3()},uJit:{value:0},uN:{value:24}},fogUniforms));
+/* 연무가 실제로 있는 거리에서만 빛을 모음: 프로젝터 영상, 무대 조명, 벽에서 튕긴 빛, 작업등 */
+const fogShadePass=fogOK&&fsMaterial(`${FOG_LIT}${GI_SAMPLE}
+uniform sampler2D tView,tND; uniform vec2 uTan2; uniform mat4 uCamM; uniform vec3 uCamP; uniform float uJit,uEref,uAmbient,uWork; uniform int uK,uNum,uMode;
+uniform mat4 uVP[${MAXP}]; uniform vec3 uPos[${MAXP}],uDir[${MAXP}]; uniform float uLum[${MAXP}],uTanH[${MAXP}],uTanV[${MAXP}],uHasC[${MAXP}];
+uniform sampler2D uShadow,uAtlas; uniform vec2 uShadowGrid,uShadowTexel,uAtlasGrid,uAtlasInset; uniform float uShadowOn;
+${STAGE_LIGHT_FRAG_DECL}
+float hg(float c,float g){ float k=1.0-g*g; return k/(12.566*pow(max(1.0+g*g-2.0*g*c,0.0001),1.5)); }
+float ph(float c){ return 0.60*hg(c,0.58)+0.40*hg(c,-0.12); }
+float stored(vec2 uv){ float z=dot(TEXLOD(uShadow,uv,0.0),(255.0/256.0)/vec4(16777216.0,65536.0,256.0,1.0)); return 0.3*120.0/max(120.0-z*119.7,0.3); }
+void main(){
+  vec4 v=TEXLOD(tView,vUv,0.0); vec3 d=normalize((uCamM*vec4((vUv*2.0-1.0)*uTan2,-1.0,0.0)).xyz),S=vec3(0.0); float end=exp(-v.w),n=fract(ign(gl_FragCoord.xy+7.0)+uJit*0.618034);
+  if(v.w>=0.002)for(int k=0;k<8;k++){ if(k>=uK)break; float tau=-log(1.0-(float(k)+n)/float(uK)*(1.0-end)); vec3 p=uCamP+d*fogDistance(v,tau/v.w); p=clamp(p,uFogMin,uFogMax);
+    vec3 L=giAt((p-uGIMin)/uGISize*uGIGrid-0.5,6.0).rgb*uGIOn+vec3(uAmbient)+uWork*uEref*vec3(0.105,0.106,0.108);
+    for(int i=0;i<${MAXP};i++){ if(i>=uNum)break; vec4 q=uVP[i]*vec4(p,1.0); if(q.w<=0.05)continue; vec2 c=q.xy/q.w; if(abs(c.x)>1.0||abs(c.y)>1.0)continue;
+      float a=dot(p-uPos[i],uDir[i]),fi=float(i); vec2 uv=c*0.5+0.5,tl=vec2(mod(fi,uShadowGrid.x),floor(fi/uShadowGrid.x))/uShadowGrid;
+      if(uShadowOn>0.5&&a>0.3&&stored(tl+clamp(uv,uShadowTexel*uShadowGrid,1.0-uShadowTexel*uShadowGrid)/uShadowGrid)<a-0.03)continue;
+      vec3 m=vec3(1.0); if(uMode==0){ if(uHasC[i]>0.5){ vec2 cell=vec2(mod(fi,uAtlasGrid.x),uAtlasGrid.y-1.0-floor(fi/uAtlasGrid.x)),ins=uAtlasInset*6.0; m=TEXLOD(uAtlas,(cell+clamp(uv,ins,1.0-ins))/uAtlasGrid,2.5).rgb; }else m=vec3(0.03,0.10,0.07); }
+      vec2 e=1.0-abs(c); float E=min(uLum[i]/(4.0*a*a*uTanH[i]*uTanV[i]),60000.0)*smoothstep(0.0,0.03,min(e.x,e.y)),tr=fogLit(i,uv,uPos[i],(p-uPos[i])/max(a,0.001),a);
+      L+=m*E*PI*(ph(dot(normalize(p-uPos[i]),-d))*tr+0.032*sqrt(tr)); }
+    for(int j=0;j<${MAX_STAGE_LIGHTS};j++){ if(j>=uStageLightCount)break; vec4 lp=stageLightVector(4.0,j),ld=stageLightVector(5.0,j); vec3 q=p-lp.xyz; float a=dot(q,ld.xyz); if(a<0.05)continue;
+      vec4 lr=stageLightVector(6.0,j),lu=stageLightVector(7.0,j); vec2 m=vec2(dot(q,lr.xyz),dot(q,lu.xyz))/(a*lr.w); float r=length(vec2(m.x,m.y/(lu.w>1.5?0.72:1.0))); if(r>=1.0)continue; float w=1.0-smoothstep(1.0-max(0.03,ld.w*0.85),1.0,r);
+      vec4 lc=stageLightVector(8.0,j);
+      if(lu.w>0.5&&lu.w<1.5){ vec4 cut=stageLightVector(9.0,j); float s=max(0.02,ld.w*0.12); w*=smoothstep(-1.0+2.0*cut.x,-1.0+2.0*cut.x+s,m.x)*(1.0-smoothstep(1.0-2.0*cut.y-s,1.0-2.0*cut.y,m.x))*(1.0-smoothstep(1.0-2.0*cut.z-s,1.0-2.0*cut.z,m.y))*smoothstep(-1.0+2.0*cut.w,-1.0+2.0*cut.w+s,m.y); }
+      if(w<=0.001)continue;
+      if(lc.w>0.5){ float fj=float(j); vec2 tile=vec2(mod(fj,uStageLightGrid.x),floor(fj/uStageLightGrid.x)); if(stageLightStoredDistance((tile+clamp(m*0.5+0.5,0.004,0.996))/uStageLightGrid)<a-0.03)continue; }
+      float tr=fogLit(${MAXP}+j,m*0.5+0.5,lp.xyz,q/a,a); L+=lc.rgb*w*min(lp.w/max(dot(q,q),0.03),60000.0)*PI*(ph(dot(normalize(q),-d))*tr+0.032*sqrt(tr)); }
+    S+=L; }
+  S*=(1.0-end)/float(uK);
+  // 방 전체에 옅게 섞인 연무: 먼 곳일수록 뿌옇게
+  float keep=1.0;
+  if(uFogRoom>0.0){ vec3 f=-normalize(uCamM[2].xyz),inv=1.0/(abs(d)+1e-5)*(step(vec3(0.0),d)*2.0-1.0),s=(uGIMin-uCamP)*inv,e=(uGIMin+uGISize-uCamP)*inv,lo=min(s,e),hi=max(s,e); float z=TEXLOD(tND,vUv,0.0).w;
+    float t0=max(0.0,max(lo.x,max(lo.y,lo.z))),t1=min((z>0.0?z:400.0)/max(dot(d,f),0.05),min(hi.x,min(hi.y,hi.z))); if(t1>t0){ vec3 m=vec3(0.0); keep=exp(-uFogRoom*(t1-t0));
+      for(int k=0;k<3;k++){ float t=mix(t0,t1,(float(k)+n)/3.0); m+=(giAt((uCamP+d*t-uGIMin)/uGISize*uGIGrid-0.5,6.0).rgb*uGIOn+vec3(uAmbient))*exp(-fogBefore(v,t)); } S=S*mix(1.0,keep,0.5)+m/3.0*(1.0-keep); } }
+  gl_FragColor=vec4(S/uEref,end*keep); }`,Object.assign({tView:{value:null},tND:{value:null},uTan2:{value:new THREE.Vector2()},uCamM:{value:new THREE.Matrix4()},uCamP:{value:new THREE.Vector3()},uJit:{value:0},uK:{value:4}},shared));
+/* 본 장면 × 남는 빛 + 연무가 낸 빛 */
+const fogMixPass=fogOK&&fsMaterial(`uniform sampler2D tColor,tVol; uniform float uWeight; void main(){ vec4 v=TEXLOD(tVol,vUv,0.0); gl_FragColor=vec4(packHDR(max(TEXLOD(tColor,vUv,0.0).rgb,0.0)*clamp(v.a,0.0,1.0)+max(v.rgb,0.0)),uWeight); }`,
+  {tColor:{value:null},tVol:{value:null},uWeight:{value:1}},{transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.SrcAlphaFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.ZeroFactor});
+
+/* 격자 범위가 바뀔 때 (무대 크기, 멀리 옮긴 물건) 지금까지의 연무를 새 격자로 옮김 */
+const fogCopyPass=fogOK&&fsMaterial(`precision highp sampler3D;
+${FOG_GRID}
+uniform vec3 uNMin,uNMax,uNGrid; uniform vec2 uNTiles;
+void main(){ vec2 c=floor(gl_FragCoord.xy),tile=floor(c/uNGrid.xz); float y=tile.x+tile.y*uNTiles.x; vec3 p=uNMin+(vec3(c.x-tile.x*uNGrid.x,y,c.y-tile.y*uNGrid.z)+0.5)/uNGrid*(uNMax-uNMin);
+  if(y>=uNGrid.y||any(lessThan(p,uFogMin))||any(greaterThan(p,uFogMax)))gl_FragColor=vec4(0.0); else gl_FragColor=fogAt(p); }`,Object.assign({uNMin:{value:new THREE.Vector3()},uNMax:{value:new THREE.Vector3()},uNGrid:{value:new THREE.Vector3()},uNTiles:{value:new THREE.Vector2()}},fogUniforms));
+/* 프로젝터마다: 화면까지 남는 빛, 화면에서 객석까지 남는 빛, 그 사이 연무가 뿌옇게 내는 빛 (추정치 표시용, 8×1 픽셀) */
+const fogProbePass=fogOK&&fsMaterial(`precision highp sampler3D;
+${FOG_GRID}
+${FOG_LIT.replace('uniform vec3 uFogMin,uFogMax;','')}
+uniform int uNum; uniform vec3 uPos[${MAXP}],uDir[${MAXP}],uRight[${MAXP}],uUp[${MAXP}],uHitP[${MAXP}],uEye; uniform float uTanH[${MAXP}],uTanV[${MAXP}],uLum[${MAXP}],uHit[${MAXP}]; uniform vec2 uPShift[${MAXP}];
+float hg(float c,float g){ float k=1.0-g*g; return k/(12.566*pow(max(1.0+g*g-2.0*g*c,0.0001),1.5)); }
+void main(){ int i=int(gl_FragCoord.x); gl_FragColor=vec4(1.0,1.0,0.0,1.0); if(i>=uNum||uHit[i]<=0.0)return; float keep=0.0;
+  for(int y=0;y<5;y++)for(int x=0;x<5;x++){ vec2 n=(vec2(float(x),float(y))-2.0)*0.4,m=n+2.0*uPShift[i]; keep+=fogLit(i,n*0.5+0.5,uPos[i],uDir[i]+uRight[i]*m.x*uTanH[i]+uUp[i]*m.y*uTanV[i],uHit[i])/25.0; }
+  vec3 d=uEye-uHitP[i]; float L=min(length(d),14.0),tau=0.0,veil=0.0,E0=uLum[i]/(4.0*uHit[i]*uHit[i]*uTanH[i]*uTanV[i]); d=normalize(d);
+  for(int k=0;k<32;k++){ float h=L/32.0; vec3 p=uHitP[i]+d*((float(k)+0.5)*h); float s=fogSigma(p)+uFogRoom,e=0.0;
+    for(int j=0;j<${MAXP};j++){ if(j>=uNum)break; vec3 q=p-uPos[j]; float a=dot(q,uDir[j]); if(a<0.2)continue; vec2 c=vec2(dot(q,uRight[j])/(a*uTanH[j]),dot(q,uUp[j])/(a*uTanV[j]))-2.0*uPShift[j]; if(abs(c.x)>1.0||abs(c.y)>1.0)continue;
+      float v=dot(normalize(q),d); e+=uLum[j]/(4.0*a*a*uTanH[j]*uTanV[j])*fogLit(j,c*0.5+0.5,uPos[j],q/a,a)*(0.60*hg(v,0.58)+0.40*hg(v,-0.12)); }
+    veil+=s*e*h*exp(tau); tau+=s*h*0.72; }
+  gl_FragColor=vec4(keep,exp(-tau),sqrt(clamp(veil*exp(-tau)/max(E0,1e-4)/4.0,0.0,1.0)),1.0); }`,Object.assign({uHitP:{value:Array.from({length:MAXP},()=>new THREE.Vector3())},uHit:{value:new Float32Array(MAXP)},uEye:{value:new THREE.Vector3()},uLum:shared.uLum,uFogLight:shared.uFogLight,uFogOn:shared.uFogOn,uFogRoom:shared.uFogRoom},fogLightUniforms));
+
+function fogTarget(w,h,filter,type=THREE.HalfFloatType){return new THREE.WebGLRenderTarget(w,h,{format:THREE.RGBAFormat,type,minFilter:filter,magFilter:filter,depthBuffer:false,stencilBuffer:false});}
+function clearFog(){
+  const colour=renderer.getClearColor(new THREE.Color()).clone(),alpha=renderer.getClearAlpha();renderer.setClearColor(0,0);
+  for(const k of ['a','b','light'])if(fogState[k]){renderer.setRenderTarget(fogState[k]);renderer.clear();}
+  renderer.setRenderTarget(null);renderer.setClearColor(colour,alpha);fogState.room=0;fogState.dirty=true;
+}
+/* 격자 범위: 방 안, 또는 열린 공간이면 무대와 장비 둘레 */
+function ensureFogGrid(){
+  const e=venueExtent(),closed=venue.rects.length>0,f=fogState,cap=fxLevel().fog;
+  const x0=Math.max(-14,closed?venue.min.x:-e.side-1.5),x1=Math.min(14,closed?venue.max.x:e.side+1.5),z0=Math.max(-16,closed?venue.min.z:e.back-1),z1=Math.min(z0+26,closed?venue.max.z:e.front+1),y1=Math.min(closed?venue.max.y:6.5,7.5);
+  const cell=Math.max(cap.cell,(x1-x0)/cap.max,(z1-z0)/cap.max),gx=Math.ceil((x1-x0)/cell),gz=Math.ceil((z1-z0)/cell),gy=Math.max(8,Math.min(cap.tall,Math.ceil(y1/(cell*.95)))),key=[x0,x1,z0,z1,y1,gx,gy,gz].map(v=>v.toFixed(2)).join();
+  if(f.key===key)return;
+  const columns=Math.max(1,Math.round(Math.sqrt(gy*gz/gx))),rows=Math.ceil(gy/columns),a=fogTarget(gx*columns,gz*rows,THREE.LinearFilter),old=f.a,room=f.room;
+  if(old){
+    const u=fogCopyPass.uniforms,auto=renderer.autoClear;u.uNMin.value.set(x0,0,z0);u.uNMax.value.set(x1,y1,z1);u.uNGrid.value.set(gx,gy,gz);u.uNTiles.value.set(columns,rows);
+    u.tFog.value=old.texture;renderer.autoClear=false;fsPass(fogCopyPass,a);renderer.setRenderTarget(null);renderer.autoClear=auto;old.dispose();f.b.dispose();
+  }
+  f.a=a;f.b=fogTarget(gx*columns,gz*rows,THREE.LinearFilter);f.light=f.light||fogTarget(320,200,THREE.LinearFilter);
+  f.key=key;f.min.set(x0,0,z0);f.max.set(x1,y1,z1);f.grid.set(gx,gy,gz);f.tiles.set(columns,rows);f.dirty=true;
+  if(!old){clearFog();f.room=room;}
+}
+const fogVent=()=>.45+1.5*(stage.airflow??30)/100;   // 공기가 빠지는 빠르기
+function pushFogMachines(list){
+  const u=fogUniforms;u.uMachines.value=list.length;u.uAir.value=(stage.airflow??30)/100;
+  list.forEach((o,i)=>{
+    const p=o.params,k=p.output/100,f=fogPreset(p.machine),s=p.speed/100;
+    u.uMPos.value[i].set(o._source.x,o._source.y,o._source.z,f.index);
+    u.uMDir.value[i].set(o._forward.x,o._forward.y,o._forward.z,[.9+1.6*s,1.2+3.4*s,.35+1.1*s][f.index]);
+    u.uMOut.value[i].set([4.5,15,15][f.index]*k*(.55+.9*s),[.24,.20,.30][f.index],fogThrow(p),0);
+  });
+}
+function moveFog(dt,steps){
+  const f=fogState,u=fogUniforms,auto=renderer.autoClear;renderer.autoClear=false;
+  for(let i=0;i<steps;i++){f.clock+=dt;u.uDt.value=dt;u.uTime.value=f.clock;u.tFog.value=f.a.texture;fsPass(fogMovePass,f.b);[f.a,f.b]=[f.b,f.a];}
+  u.tFog.value=f.a.texture;u.uFDrift.value.set(f.clock*.010,-f.clock*.016,f.clock*.007);renderer.setRenderTarget(null);renderer.autoClear=auto;f.dirty=true;
+}
+/* 헤이저 연무가 방 전체에 섞인 정도. 방이 크면 옅고, 환기가 세면 빨리 빠짐 */
+function mixRoomHaze(dt,list){
+  const size=venue.rects.length?(venue.max.x-venue.min.x)*(venue.max.z-venue.min.z)*venue.height:900,thin=THREE.MathUtils.clamp(Math.sqrt(900/Math.max(size,1)),.5,1.3),vent=fogVent();
+  let goal=0;list.forEach(o=>{const k=o.params.output/100;goal+=o.params.machine==='hazer'?.11*Math.pow(k*.95,1.5)*thin/(.55+.45*vent):.016*k*thin;});
+  const f=fogState,rate=goal>f.room?1/13:vent/24;f.room+=(goal-f.room)*(1-Math.exp(-dt*rate));if(f.room<2e-5&&!goal)f.room=0;
+}
+function updateFogLight(){
+  const f=fogState,act=activeProjectors();if(!f.dirty&&f.lightSerial===shadowSerial)return;f.dirty=false;f.lightSerial=shadowSerial;
+  act.forEach((o,i)=>fogLightUniforms.uPShift.value[i].set(o._sH,o._sV));
+  const auto=renderer.autoClear;renderer.autoClear=false;fsPass(fogLightPass,f.light);renderer.setRenderTarget(null);renderer.autoClear=auto;shared.uFogLight.value=f.light.texture;
+}
+/* 저장한 장면을 열 때: 이미 한동안 뿜은 상태에서 시작 */
+function prefillFog(seconds=26){fogState.prefill=seconds;fogState.last=0;invalidateView();}
+function fogRunning(now){return stage.hazeFlow!==false&&!calmMotion.matches&&now-lastTouch<(presenting?600000:90000);}
+/* 장비나 방이 바뀌었는지. 흐름을 꺼 둔 상태에서는 이 값이 바뀔 때만 결과를 새로 계산 */
+function fogSignature(list){const r=v=>v.toFixed(2);return venue.key+'|'+(stage.airflow??30)+'|'+list.map(o=>[o.params.machine,o.params.output,o.params.speed,r(o._source.x),r(o._source.y),r(o._source.z),r(o._forward.x),r(o._forward.y),r(o._forward.z)].join()).join(';');}
+function stopFog(){const f=fogState;f.active=false;f.room=0;f.prefill=0;f.owed=0;f.offFor=0;f.sig='';if(f.a)clearFog();shared.uFogOn.value=0;shared.uFogRoom.value=0;}
+/* 매 프레임: 흐름을 진행하고, 화면을 다시 그려야 하면 true */
+function stepFog(now){
+  const f=fogState;if(!fogOK)return false;
+  const list=activeFogMachines(now);
+  if(!list.length&&!f.active){f.last=now;return false;}
+  const gap=f.last?Math.min(.12,Math.max(0,(now-f.last)/1000)):0,running=fogRunning(now),fresh=!f.active;f.last=now;
+  if(fresh){f.active=true;f.offFor=0;f.sig='';if(!running&&!f.prefill)f.prefill=26;}
+  ensureFogGrid();pushFogMachines(list);let changed=fresh;
+  if(f.prefill>0){
+    const n=Math.min(f.prefill,fxLevel().fog.prefill);moveFog(.1,Math.ceil(n/.1));mixRoomHaze(n,list);f.prefill-=n;if(f.prefill<.05)f.prefill=0;f.sig=fogSignature(list);changed=true;
+  }else if(running){
+    f.owed+=gap;const dt=f.owed>.07?f.owed/2:1/30,steps=Math.min(2,Math.floor(f.owed/dt+1e-6));
+    if(steps){moveFog(dt,steps);f.owed=Math.max(0,f.owed-dt*steps);mixRoomHaze(dt*steps,list);f.offFor=list.length?0:f.offFor+dt*steps;f.sig=fogSignature(list);changed=true;}
+  }else{
+    const sig=fogSignature(list);
+    if(sig!==f.sig&&now-f.sigAt>220){f.sigAt=now;f.sig=sig;if(!list.length){stopFog();return true;}clearFog();f.prefill=26;changed=true;}
+  }
+  if(!list.length&&f.offFor>95/fogVent()){stopFog();return true;}   // 다 빠지면 계산도 멈춤
+  shared.uFogOn.value=shared.uMode.value===1?0:1;shared.uFogRoom.value=shared.uFogOn.value?f.room*FOG_LOSS:0;if(shared.uFogOn.value)updateFogLight();
+  return changed;
+}
+function resetFog(){if(!fogOK)return;stopFog();fogState.last=0;invalidateView();}
+/* 한 장 그릴 때: 본 장면(set.main) 위에 연무를 얹어 누적 */
+function drawFog(set,n,frame,level){
+  if(!set.fogView){set.fogView=fogTarget(set.hw,set.hh,THREE.NearestFilter);set.all.push(set.fogView);}
+  const t=Math.tan(camera.fov*Math.PI/360),v=fogViewPass.uniforms,s=fogShadePass.uniforms;
+  for(const u of [v,s]){u.uTan2.value.set(t*camera.aspect,t);u.uCamM.value.copy(camera.matrixWorld);u.uCamP.value.copy(camera.position);u.uJit.value=frame;u.tND.value=set.nd.texture;}
+  v.uN.value=level.fog.march;fsPass(fogViewPass,set.fogView);
+  s.tView.value=set.fogView.texture;s.uK.value=Math.max(2,level.fog.taps-(shared.uStageLightCount.value>12?1:0));fsPass(fogShadePass,set.vol);
+  const b=smoothMaterial.uniforms,m=fogMixPass.uniforms;b.tColor.value=set.vol.texture;b.tND.value=set.nd.texture;b.uTexel.value.set(1/set.hw,1/set.hh);fsPass(smoothMaterial,set.volSmooth);
+  m.tColor.value=set.main.texture;m.tVol.value=set.volSmooth.texture;m.uWeight.value=1/(n+1);fsPass(fogMixPass,set.acc);
+}
+
+/* 연무 셰이더는 준비에 시간이 걸리므로, 조명 목록을 열었을 때 하나씩 미리 만들어 둠 (장비를 놓는 순간 멈칫하지 않게) */
+let fogWarm=null;
+function warmFogShaders(){
+  if(!fogOK||fogWarm)return;fogWarm=fogState.active?[]:[fogMovePass,fogLightPass,fogViewPass,fogShadePass,fogMixPass];
+  const step=()=>{const m=fogWarm.shift();if(!m)return;const before=fsTriangle.material;fsTriangle.material=m;try{renderer.compile(fsScene,fsCamera);}finally{fsTriangle.material=before;}setTimeout(step,80);};
+  setTimeout(step,400);
+}
+
+/* ---------- 연무가 화면에 주는 영향 (추정) ----------
+   투사 수치 자체는 바꾸지 않고, 지금 연무에서 빛이 얼마나 줄고 대비가 얼마나 떨어지는지만 따로 보여 줍니다. */
+const fogProbe={target:null,buffer:null,sync:null,pixels:new Uint8Array(MAXP*4),ids:[],at:0,result:new Map()};
+function updateFogProbe(now){
+  const q=fogProbe;if(!fogOK)return;
+  if(!fogState.active||!shared.uFogOn.value){q.result.clear();return;}
+  const gl=renderer.getContext();
+  if(q.sync){   // 지난번에 그린 값이 준비됐으면 읽음 (기다리지 않음)
+    const state=gl.clientWaitSync(q.sync,0,0);if(state===gl.TIMEOUT_EXPIRED)return;
+    gl.deleteSync(q.sync);q.sync=null;if(state===gl.WAIT_FAILED)return;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,q.buffer);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,q.pixels);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+    q.result.clear();q.ids.forEach((id,i)=>{if(id)q.result.set(id,{keep:q.pixels[i*4]/255,view:q.pixels[i*4+1]/255,veil:Math.pow(q.pixels[i*4+2]/255,2)*4});});return;
+  }
+  if(now-q.at<600)return;q.at=now;
+  const u=fogProbePass.uniforms,act=activeProjectors(),auto=renderer.autoClear;q.ids=[];
+  act.forEach((o,i)=>{const hit=centerHit(o);u.uHit.value[i]=hit?hit.d:0;if(hit)u.uHitP.value[i].copy(hit.pt).addScaledVector(hit.normal,.03);q.ids[i]=hit?o.id:0;});u.uEye.value.copy(audiencePoint());
+  q.target=q.target||fogTarget(MAXP,1,THREE.NearestFilter,THREE.UnsignedByteType);if(!q.buffer){q.buffer=gl.createBuffer();gl.bindBuffer(gl.PIXEL_PACK_BUFFER,q.buffer);gl.bufferData(gl.PIXEL_PACK_BUFFER,MAXP*4,gl.STREAM_READ);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);}
+  renderer.autoClear=false;fsPass(fogProbePass,q.target);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER,q.buffer);gl.readPixels(0,0,MAXP,1,gl.RGBA,gl.UNSIGNED_BYTE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+  renderer.setRenderTarget(null);renderer.autoClear=auto;q.sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+}
+/* 흰 화면과 검은 화면이 반씩 섞인 영상 기준. 없으면 null */
+function fogEffect(o,hit){
+  const r=fogProbe.result.get(o.id);if(!r||!hit||!hit.lux)return null;
+  const amb=ambientLux(),veil=r.veil*hit.lux*Math.PI/Math.max(.05,hit.gain)*.5,dark=amb*r.view+veil;
+  return {loss:1-r.keep*r.view,contrast:dark>1e-3?(hit.lux*r.keep*r.view+dark)/dark:Infinity};
 }
 
 /* ---------- 투사면에 맞추기 · 설치 점검 ----------
@@ -5958,10 +6650,6 @@ function button(label,action,className='tbtn',iconName){
 function tipDot(text){const s=el('span','tipdot','?');s.dataset.tip=text;s.tabIndex=0;s.setAttribute('role','img');s.setAttribute('aria-label',text);return s;}
 const note=(text,className='note')=>el('p',className,text);
 
-/* ---------- 화면 취향 저장 (장면과 별개) ---------- */
-const UI_KEY='projsim_ui_v1';
-const ui=(()=>{try{return JSON.parse(localStorage.getItem(UI_KEY))||{};}catch(_){return {};}})();
-function saveUI(){try{localStorage.setItem(UI_KEY,JSON.stringify(ui));}catch(_){/* 저장이 막혀도 기능에는 지장 없음 */}}
 function setDetailLevel(level){
   ui.level=level==='pro'?'pro':'simple';saveUI();appEl.classList.toggle('level-simple',ui.level!=='pro');
   right.querySelectorAll('[data-level-button]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.levelButton===ui.level)));
@@ -6165,6 +6853,7 @@ function thumbObject(key){
   const [kind,name]=key.split('|');
   if(kind==='proj')return buildProjectorAppearance({model:name},0x8b9098);
   if(kind==='light')return buildGenericStageLightFixture(createStageLightParams(name)).group;
+  if(kind==='fog')return buildFogMachine(name).group;
   const solid=(color,rough=.8,metal=0)=>stdMat({color,roughness:rough,metalness:metal,side:THREE.DoubleSide}),g=new THREE.Group();
   if(kind==='led'){
     const [w,h]=name==='tv'?[.71,.4]:[3,1.7],c=document.createElement('canvas');c.width=300;c.height=170;
@@ -6222,7 +6911,7 @@ function thumb(key){
 
 /* ---------- UI: 추가할 물건 목록 ---------- */
 const libEl=document.getElementById('lib'),libItems=document.getElementById('libItems');
-const LIB_TITLES={proj:'프로젝터',surf:'벽·세트',led:'LED·TV',human:'사람',light:'무대 조명'};
+const LIB_TITLES={proj:'프로젝터',surf:'벽·세트',led:'LED·TV',human:'사람',light:'무대 조명, 연무 장비'};
 let libTab='proj',projFilter='',projectorSearchComposing=false,libBrand=ui.brand||'';
 const brandKey=item=>item.name.split(' ')[0];
 function setLibrary(tab){
@@ -6250,7 +6939,11 @@ function renderLib(){
     libItems.appendChild(grid);
     if(libTab==='human')libItems.appendChild(createHumanForm());
     if(libTab==='surf')libItems.appendChild(modelImportOptions());
-    if(libTab==='light')libItems.appendChild(note('범용 조명입니다. 추가한 뒤 밝기, 색상, 조사각을 바꿀 수 있고 최대 '+MAX_STAGE_LIGHTS+'대까지 놓을 수 있습니다.','lib-note'));
+    if(libTab==='light'){
+      libItems.appendChild(note('범용 조명입니다. 추가한 뒤 밝기, 색상, 조사각을 바꿀 수 있고 최대 '+MAX_STAGE_LIGHTS+'대까지 놓을 수 있습니다.','lib-note'));
+      const title=el('h3','lib-sub','연무 장비'),machines=el('div','libgrid');title.id='libFog';FOG_LIB.forEach(item=>machines.appendChild(libItem('fog|'+item.kind,item.name,item.sub,()=>addFogMachine(item))));
+      warmFogShaders();libItems.append(title,machines,note(fogOK?'뿜는 방향과 양을 정하면 연무가 퍼지고 가라앉는 모습이 나타납니다. 최대 '+MAX_FOG+'대까지 놓을 수 있습니다.':'이 기기에서는 장비 배치만 되고 연무는 보이지 않습니다.','lib-note'));
+    }
     return;
   }
   let search=libItems.querySelector('#projectorSearch');
@@ -6312,7 +7005,7 @@ function modelImportOptions(){
 /* ---------- UI: 장면 목록 ---------- */
 const tree=document.getElementById('tree'),treeTools=document.getElementById('treeTools');
 let multiPick=false;
-const KIND_ICON=o=>o.type==='proj'?'proj':o.type==='light'?'light':o.type==='led'?'led':HUMAN_KINDS.includes(o.params.kind)?'person':['box','seat_cube','model','cyl'].includes(o.params.kind)?'box':'screen';
+const KIND_ICON=o=>o.type==='proj'?'proj':o.type==='light'?'light':o.type==='fog'?'fog':o.type==='led'?'led':HUMAN_KINDS.includes(o.params.kind)?'person':['box','seat_cube','model','cyl'].includes(o.params.kind)?'box':'screen';
 function numberBadge(o){
   const b=el('span','num',projectorTag(o));b.style.background='#'+o.color.toString(16).padStart(6,'0');return b;
 }
@@ -6340,7 +7033,7 @@ function refreshTree(){
   const addObject=(o,inGroup)=>{
     const n=row(o,{selected:selectionSet.has(o),shown:o.visible,locked:!!o.locked,pick:true,inGroup,badge:o.type==='proj'?numberBadge(o):null,kind:KIND_ICON(o),swatch:o.type==='light'?o.params.color:'',
       toggle:()=>withSceneEdit(()=>{o.visible=!o.visible;o.mesh.visible=o.visible;markShadowDirty();scheduleVenue();}),lock:()=>withSceneEdit(()=>{o.locked=!o.locked;})});
-    n.dataset.objectId=String(o.id);if(o.type==='proj'&&!o.params.on)n.classList.add('off');tree.appendChild(n);
+    n.dataset.objectId=String(o.id);if((o.type==='proj'||o.type==='fog')&&!o.params.on)n.classList.add('off');tree.appendChild(n);
   };
   const rendered=new Set();
   objects.forEach(o=>{
@@ -6897,7 +7590,8 @@ function createProjectorResult(o){
   top.append(name,value);const bar=el('div','meter-bar');bar.append(el('u'),el('i'));meter.append(top,bar,el('p'));
   const facts=el('div','facts');
   facts.append(fact('distance','투사 거리'),fact('lux','중심 조도','', '화면 한가운데에 닿는 빛의 양(lux)입니다. 흰 화면 기준입니다.'),fact('pixel','픽셀 크기','', '화면에서 점 하나의 크기입니다. 작을수록 가까이서도 선명합니다.'),fact('blend','겹침'),
-    fact('contrast','주변광 대비','pro','흰 화면 밝기를 주변광만 있을 때와 비교한 값입니다. 7:1 이상이면 글자가 편하게 읽힙니다.'),fact('fl','foot-lambert','pro'),fact('density','픽셀 밀도','pro'),fact('view','픽셀이 안 보이는 거리','pro'),fact('output','실제 광량','pro'),fact('angle','입사각','pro'));
+    fact('contrast','주변광 대비','pro','흰 화면 밝기를 주변광만 있을 때와 비교한 값입니다. 7:1 이상이면 글자가 편하게 읽힙니다.'),fact('fl','foot-lambert','pro'),fact('density','픽셀 밀도','pro'),fact('view','픽셀이 안 보이는 거리','pro'),fact('output','실제 광량','pro'),fact('angle','입사각','pro'),
+    fact('fogloss','연무 손실','','장면에 놓은 연무 장비 때문에 프로젝터에서 객석까지 줄어드는 빛의 추정치입니다. 위의 밝기 수치에는 넣지 않았습니다.'),fact('fogcontrast','연무 속 대비','','연무가 뿌옇게 빛나 검은 부분이 떠 보이는 것까지 넣은 대비 추정치입니다. 밝은 곳과 어두운 곳이 반씩인 영상 기준입니다.'));
   card.append(plan,big,meter,facts,el('div','checks'));
   const row=el('div','btn-row');row.append(button('벽에 맞추기',()=>fitAction(o),'tbtn','fit'),button('프로젝터 시점',()=>viewFromProjector(o),'tbtn','cam'));card.appendChild(row);
   right.appendChild(card);return card;
@@ -6954,9 +7648,18 @@ function updateProjectorReadout(force){
     u.style.left=at(rec[0])+'%';u.style.width=(at(rec[2])-at(rec[0]))+'%';u.style.background='var(--good)';meter.querySelector('i').style.left=at(hit.nits)+'%';
     const text=meter.querySelector('p');text.textContent=v.txt;text.style.color=v.col;
   }
-  setMetric(card,'output',Math.round(effLumens(o)).toLocaleString()+' lm');
+  setMetric(card,'output',Math.round(effLumens(o)).toLocaleString()+' lm');updateFogReadout(true);
   // 점검은 조금 무거우므로 손을 멈춘 뒤에 한 번
   clearTimeout(inspectTimer);inspectTimer=setTimeout(()=>{if(selected===o&&card.isConnected)renderChecks(card.querySelector('.checks'),inspectProjector(o));},card.dataset.ready?180:0);card.dataset.ready='1';
+}
+/* 연무 장비가 있을 때만 보이는 두 칸 */
+function updateFogReadout(force){
+  const card=document.getElementById('projCalc');if(!card||selected?.type!=='proj')return;
+  const shown=fogOK&&fogState.active&&projectorStatus(selected).active,cells=['fogloss','fogcontrast'].map(k=>card.querySelector('[data-metric="'+k+'"]').parentElement);
+  cells.forEach(c=>{if(c.hidden===shown)c.hidden=!shown;});if(!shown)return;
+  const now=performance.now();if(!force&&now-(card._fogAt||0)<500)return;card._fogAt=now;
+  const e=fogEffect(selected,centerHit(selected)),pct=e&&Math.round(e.loss*100);
+  setMetric(card,'fogloss',e?(pct<1?'1% 미만':'약 '+pct+'%'):'계산 중');setMetric(card,'fogcontrast',e?isFinite(e.contrast)?'약 '+(e.contrast<20?e.contrast.toFixed(1):Math.round(e.contrast))+':1':'∞':'계산 중');
 }
 function renderChecks(box,list){
   box.replaceChildren();
@@ -7016,7 +7719,7 @@ function renderPlacementGroup(o){
   s.appendChild(axisFields([['x','좌우','x',p.x,.05,move('x'),-60,60,...MM],['y','높이','y',p.y,.05,move('y'),0,40,...MM],['z','앞뒤','z',p.z,.05,move('z'),-60,60,...MM]]));
   if(turns){
     s.appendChild(transformRow('yaw','회전',p.yaw,1,v=>{p.yaw=v;sync(o);},-180,180,'°'));
-    s.appendChild(transformRow('pitch','기울기',p.pitch,1,v=>{p.pitch=v;sync(o);},-90,90,'°',1,o.type==='proj'?'기울이면 화면이 사다리꼴로 찌그러집니다. 가능하면 0°로 두고 렌즈 시프트로 옮기세요.':undefined));
+    s.appendChild(transformRow('pitch',o.type==='fog'?'분사 각도':'기울기',p.pitch,1,v=>{p.pitch=v;sync(o);},-90,90,'°',1,o.type==='fog'?'위로 기울이면 연무가 더 높이, 더 멀리 퍼집니다.':o.type==='proj'?'기울이면 화면이 사다리꼴로 찌그러집니다. 가능하면 0°로 두고 렌즈 시프트로 옮기세요.':undefined));
   }else if(p.ry!==undefined)s.appendChild(transformRow('ry','회전',p.ry,1,v=>{p.ry=v;sync(o);},-180,180,'°'));
   if(o.type==='proj'||o.type==='light'){
     const more=el('details','more');more.dataset.level='pro';more.open=!!panelFolds['ref:open']||placementPicking===o;more.addEventListener('toggle',()=>{panelFolds['ref:open']=more.open;});
@@ -7065,6 +7768,27 @@ function renderLEDPanel(o){
   updateLEDReadout(o);
 }
 
+/* ---------- 연무 장비 ---------- */
+function renderFogPanel(o){
+  const p=o.params,s=panelGroup('fog','연무',{sub:fogPreset(p.machine).sub});
+  s.appendChild(switchRow('뿜기',p.on,v=>withSceneEdit(()=>{p.on=v;o._burst=0;sync(o);})));
+  s.appendChild(numRow('분사량',p.output,1,v=>{p.output=v;sync(o);},0,100,'%',1,'시간당 나오는 연무의 양입니다. 많을수록 짙고 빨리 찹니다.'));
+  s.appendChild(numRow('분사 세기',p.speed,1,v=>{p.speed=v;sync(o);},0,100,'%',1,'뿜는 바람의 세기입니다. 셀수록 멀리까지 곧게 나갑니다.'));
+  if(!p.on)s.appendChild(button('3초 동안 뿜기',()=>{o._burst=performance.now()+3000;lastTouch=performance.now();updateFogMachine(o);setTimeout(()=>{if(objects.includes(o)){updateFogMachine(o);invalidateView();}},3050);invalidateView();},'tbtn wide-btn'));
+  const room=panelGroup('fogroom','공간의 연무');appendFogRoomControls(room);
+  if(fogOK&&(stage.haze??0)>=1)room.appendChild(note('연출 창의 연무 '+Math.round(stage.haze)+'%가 함께 깔려 있습니다. 0%로 두면 장비에서 나온 연무만 보입니다.'));
+  renderPlacementGroup(o);
+  right.appendChild(note('종류별 성격을 보여 주는 근사입니다. 공연장의 냉난방과 환기, 출입문으로 생기는 실제 기류는 반영하지 않으니 농도와 퍼지는 시간은 현장에서 확인하세요.','note panel-foot'));
+}
+/* 장비 속성과 연출 창에서 함께 쓰는 부분 */
+function appendFogRoomControls(root){
+  if(!fogOK){root.appendChild(note('이 기기의 그래픽으로는 연무를 그릴 수 없어 장비만 보입니다.'));return;}
+  root.appendChild(numRow('공기 흐름',stage.airflow??30,1,v=>{stage.airflow=v;invalidateView();scheduleAutosave();},0,100,'%',1,'냉난방이나 환기로 공기가 움직이는 정도입니다. 셀수록 연무가 빨리 퍼지고 빨리 빠집니다.'));
+  if(stage.hazeFlow===false||calmMotion.matches){root.appendChild(note(calmMotion.matches?'이 기기가 움직임 줄이기로 설정되어 있어, 잠시 뿜은 뒤의 모습이 멈춰 보입니다.':'연무 흐름을 꺼 두어 잠시 뿜은 뒤의 모습이 멈춰 보입니다. 연출 창에서 다시 켤 수 있습니다.'));return;}
+  const row=el('div','btn-row');
+  row.append(button('비우고 다시 뿜기',()=>{lastTouch=performance.now();resetFog();}),button('1분 뒤 모습',()=>{prefillFog(60);}));root.appendChild(row);
+}
+
 /* ---------- 속성 패널 ---------- */
 function renderProps(){
   cancelPlacementPick();transformBindings.clear();
@@ -7076,7 +7800,7 @@ function renderProps(){
   else{
     const o=selected;
     panelHead({badge:o.type==='proj'?numberBadge(o):null,kind:KIND_ICON(o),title:o.name,rename:v=>{flushHistory();o.name=v;refreshTree();commitHistory();scheduleAutosave();},actions:objectActions(o),hint:o.locked?'위치가 잠겨 있습니다.':''});
-    if(o.type==='proj')renderProjector(o);else if(o.type==='light')appendStageLightProperties(o);else if(o.type==='led')renderLEDPanel(o);else renderSurface(o);
+    if(o.type==='proj')renderProjector(o);else if(o.type==='light')appendStageLightProperties(o);else if(o.type==='fog')renderFogPanel(o);else if(o.type==='led')renderLEDPanel(o);else renderSurface(o);
     if(o.groupId)renderGroupNote(o);
   }
   disableLockedControls();updateProjectorReadout(true);updateStageLightReadout();updateSelectedLabel();right.scrollTop=keep;
@@ -7136,6 +7860,7 @@ function sync(o){
   markShadowDirty();
   if(o.type==='proj'){syncProjectorAppearance(o);updateProjector(o);}
   else if(o.type==='light')updateStageLight(o);
+  else if(o.type==='fog'){updateFogMachine(o);invalidateView();}
   else{
     o.mesh.position.set(o.params.x,o.params.y,o.params.z);
     if(o.params.ry!==undefined)o.mesh.rotation.y=THREE.MathUtils.degToRad(o.params.ry);
@@ -7152,7 +7877,7 @@ function rebuildLED(o){
   markShadowDirty();
   o.mesh.geometry.dispose();o.mesh.geometry=new THREE.PlaneGeometry(o.params.w,o.params.h);
   const previousMap=o.mesh.material.map;
-  o.mesh.material.map=ledTexture(o.params,o.ledSrc);o._ledSerial=(o._ledSerial||0)+1;
+  o.mesh.material.map=ledTexture(o.params,o.ledSrc);o._ledSerial=(o._ledSerial||0)+1;o._ledFrame=(o._ledFrame||0)+1;
   if(previousMap)previousMap.dispose();
   buildLEDBody(o);updateLEDBrightness(o);sync(o);updateLEDReadout(o);
 }
@@ -7448,6 +8173,10 @@ const LOOK_PRESETS=[
   {label:'공연',set:{workLight:8,haze:60,glow:65,exposure:0}},
   {label:'암전',set:{workLight:0,haze:25,glow:45,exposure:0}},
 ];
+function openFogLibrary(){
+  if(isMobile())setSheet('add');libTab='';setLibrary('light');
+  const title=document.getElementById('libFog');if(title)libItems.scrollTop=title.offsetTop-libItems.offsetTop-10;
+}
 function fillLookPanel(panel){
   floatHead(panel,'연출');
   const same=p=>Object.keys(p.set).every(k=>Math.abs((stage[k]??0)-p.set[k])<.01),presets=el('div','look-presets');
@@ -7455,8 +8184,10 @@ function fillLookPanel(panel){
   LOOK_PRESETS.forEach(p=>{const b=button(p.label,()=>{flushHistory();Object.assign(stage,p.set);applyLook();commitHistory();scheduleAutosave();panel.replaceChildren();fillLookPanel(panel);});b.setAttribute('aria-pressed',String(same(p)));presets.appendChild(b);});
   panel.appendChild(presets);
   panel.appendChild(numRow('작업등',stage.workLight,1,v=>change('workLight',v),0,100,'%',1,'배치할 때 보려고 켜는 밑불입니다. 계산에는 들어가지 않습니다.'));
-  panel.appendChild(numRow('연무',stage.haze,1,v=>change('haze',v),0,100,'%',1,'헤이즈를 뿌린 것처럼 공기 중의 빔을 보여 줍니다.'));
-  panel.appendChild(switchRow('연무 흐름',stage.hazeFlow,v=>change('hazeFlow',v)));
+  panel.appendChild(numRow('연무',stage.haze,1,v=>change('haze',v),0,100,'%',1,'헤이즈를 뿌린 것처럼 공기 중의 빔을 보여 줍니다. 장비를 놓지 않아도 방 전체에 고르게 깔립니다.'));
+  panel.appendChild(switchRow('연무 흐름',stage.hazeFlow,v=>{change('hazeFlow',v);if(objects.some(o=>o.type==='fog')){panel.replaceChildren();fillLookPanel(panel);if(selected?.type==='fog')renderProps();}}));
+  if(objects.some(o=>o.type==='fog'))appendFogRoomControls(panel);
+  else panel.appendChild(button('헤이저·포그머신 놓기',()=>{closeFloats();openFogLibrary();},'tbtn wide-btn','fog'));
   panel.appendChild(numRow('빛 번짐',stage.glow,1,v=>change('glow',v),0,100,'%'));
   panel.appendChild(numRow('바닥 광택',stage.floorGloss,1,v=>change('floorGloss',v),0,100,'%'));
   panel.appendChild(numRow('노출',stage.exposure,.1,v=>change('exposure',v),-3,3,'EV',1,'사진의 밝기처럼 화면 전체를 밝거나 어둡게 봅니다.'));
@@ -7527,7 +8258,7 @@ function updateGizmo(){
   rotGizmo.scale.copy(gizmo.scale);
   const p = selected.params;
   yawRing.visible = (p.yaw!==undefined || p.ry!==undefined);
-  pitchRing.visible = selectedObjects().length===1&&(selected.type==='proj'||selected.type==='light');
+  pitchRing.visible = selectedObjects().length===1&&['proj','light','fog'].includes(selected.type);
   if(pitchRing.visible)
     pitchRing.rotation.set(0, Math.PI/2 + THREE.MathUtils.degToRad(p.yaw||0), 0);
 }
@@ -7928,7 +8659,9 @@ renderer.domElement.addEventListener('pointerdown',e=>{
   if(measure.on && e.button===0 && !e.shiftKey){dragMode='measure';renderer.domElement.setPointerCapture(e.pointerId);return;}
   if(gizmo.visible && selected?.params && canTransformSelection() && e.button===0 && !e.shiftKey && !pendingToggle){
     const gh=ray.intersectObjects(gizmo.children,true).filter(h=>h.object.userData.axis);
-    if(gh.length){
+    // 연무 장비는 낮고 작아서 높이 화살표의 넓은 판정에 가려짐: 몸통을 잡으면 바닥을 따라 옮김
+    const body=selected.type==='fog'&&!gh.some(h=>h.object.material.visible)&&pickObject()===selected;
+    if(gh.length&&!body){
       renderer.domElement.style.cursor='grabbing';
       const axis=gh[0].object.userData.axis,dir=AXIS_DIR[axis];
       const t0=axisT(ray.ray.origin,ray.ray.direction,gizmo.position,dir);
@@ -7939,7 +8672,7 @@ renderer.domElement.addEventListener('pointerdown',e=>{
       }
     }
     const rh=ray.intersectObjects(rotGizmo.children,true).filter(h=>h.object.userData.rot && h.object.parent.visible);
-    if(rh.length){
+    if(rh.length&&!body){
       const tag=rh[0].object.userData.rot,p=selected.params;
       const axis=tag==='yaw'?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),THREE.MathUtils.degToRad(p.yaw||0));
       const center=gizmo.position.clone(),ref=ringHitVec(axis,center);
@@ -8213,7 +8946,7 @@ function normalizeSceneData(data){
   ns.lightShadowQuality=sceneEnum(ss.lightShadowQuality,ns.lightShadowQuality,['off','medium','high'],'조명 그림자 품질');
   ns.renderQuality=sceneEnum(ss.renderQuality,ns.renderQuality,['fast','standard','high'],'화질 설정');
   // 2027년판부터 추가된 연출 설정. 예전 파일에는 없으므로 기본값을 쓰고, 공간 배경은 비워 둡니다.
-  for(const [key,min,max] of [['haze',0,100],['workLight',0,100],['glow',0,100],['floorGloss',0,100],['exposure',-4,4]])ns[key]=sceneNumber(ss[key],ns[key],min,max,'연출 '+key);
+  for(const [key,min,max] of [['haze',0,100],['workLight',0,100],['glow',0,100],['floorGloss',0,100],['exposure',-4,4],['airflow',0,100]])ns[key]=sceneNumber(ss[key],ns[key],min,max,'연출 '+key);
   for(const key of ['hazeFlow','autoExposure','showRig','gridOn','blendFix'])ns[key]=sceneBool(ss[key],ns[key],'연출 '+key);
   ns.venue=sceneEnum(ss.venue,data.stage?'none':ns.venue,VENUES.map(v=>v.key),'공간 배경');
   ns.floorFinish=sceneEnum(ss.floorFinish,ns.floorFinish,FLOOR_FINISHES.map(f=>f.key),'바닥재');
@@ -8224,11 +8957,11 @@ function normalizeSceneData(data){
     return {name:sceneText(v.name,'시점 '+(i+1),80,'시점 이름'),tgt:v.tgt.map(n=>sceneNumber(n,0,-1000,1000,'시점 위치')),
       r:sceneNumber(v.r,22,0.1,1000,'시점 거리'),theta:sceneNumber(v.theta,0,-1e6,1e6,'시점 회전'),phi:sceneNumber(v.phi,1,0.001,Math.PI-0.001,'시점 각도')};
   });
-  let projectors=0, lights=0, totalTriangles=0;
+  let projectors=0, lights=0, machines=0, totalTriangles=0;
   const nobjects=data.objects.map((so,index)=>{
     const label='오브젝트 '+(index+1);
     if(!plainRecord(so) || !plainRecord(so.params)) throw new Error(label+' 속성이 없거나 잘못됐습니다.');
-    const type=sceneEnum(so.type,null,['proj','surf','led','light'],label+' 종류');
+    const type=sceneEnum(so.type,null,['proj','surf','led','light','fog'],label+' 종류');
     if(!type) throw new Error(label+' 종류가 없습니다.');
     const p=so.params, q={};
     q.x=sceneNumber(p.x,0,-60,60,label+' X'); q.y=sceneNumber(p.y,2,0,40,label+' Y'); q.z=sceneNumber(p.z,-6,-60,60,label+' Z');
@@ -8255,6 +8988,12 @@ function normalizeSceneData(data){
       q.on=sceneBool(p.on,true,'조명 켜기');q.castShadow=sceneBool(p.castShadow,true,'조명 그림자');
       for(const key of ['shutterLeft','shutterRight','shutterTop','shutterBottom'])q[key]=sceneNumber(p[key],0,0,1,'ERS 셔터');
       Object.assign(q,normalizePlacement(p));
+    }else if(type==='fog'){
+      if(++machines>MAX_FOG)throw new Error('연무 장비는 최대 '+MAX_FOG+'대까지 지원합니다. 현재 작업은 그대로 유지됩니다.');
+      const d=createFogParams(sceneEnum(p.machine,'hazer',FOG_LIB.map(f=>f.kind),'연무 장비 종류'));
+      if(p.y===undefined)q.y=0;
+      q.machine=d.machine;q.yaw=sceneNumber(p.yaw,0,-180,180,'연무 장비 회전');q.pitch=sceneNumber(p.pitch,d.pitch,-90,90,'분사 각도');
+      q.output=sceneNumber(p.output,d.output,0,100,'분사량');q.speed=sceneNumber(p.speed,d.speed,0,100,'분사 세기');q.on=sceneBool(p.on,true,'분사');
     }else{
       q.ry=sceneNumber(p.ry,0,-180,180,label+' 회전');
       if(type==='surf'){
@@ -8284,7 +9023,7 @@ function normalizeSceneData(data){
     }
     const groupId=sceneText(so.groupId,'',100,'그룹 ID'),locked=sceneBool(so.locked,false,'배치 잠금');
     const cueKey=type==='light'?sceneText(so.cueKey,'legacy-light-'+index,100,'조명 ID'):undefined;
-    return {type,groupId,locked,cueKey,name:sceneText(so.name,type==='proj'?q.model:type==='surf'?q.kind:type==='light'?STAGE_LIGHT_LIB.find(item=>item.kind===q.fixture).name:'LED',120,'오브젝트 이름'),params:q,
+    return {type,groupId,locked,cueKey,name:sceneText(so.name,type==='proj'?q.model:type==='surf'?q.kind:type==='light'?STAGE_LIGHT_LIB.find(item=>item.kind===q.fixture).name:type==='fog'?fogPreset(q.machine).name:'LED',120,'오브젝트 이름'),params:q,
       visible:sceneBool(so.visible,true,'오브젝트 표시'),color:type==='proj'?sceneNumber(so.color,PCOLORS[(projectors-1)%PCOLORS.length],0,0xffffff,'프로젝터 색상',true):undefined};
   });
   if(nobjects.some(o=>o.params.modelAssets)){
@@ -8426,7 +9165,7 @@ function restoreHistoryState(s){
       o.content=x.content?x.content.ref:null;o.ledSrc=x.ledSrc?x.ledSrc.ref:null;
       for(const state of [x.content,x.ledSrc])if(state){state.ref.crop=state.crop?{...state.crop}:undefined;state.ref.flipX=!!state.flipX;state.ref.flipY=!!state.flipY;state.ref.ver=++contentVer;state.ref.frameReady=true;}
       scene.add(o.mesh);
-      if(o.type==='proj'){o.frust.material.color.setHex(o.color);sync(o);}else if(o.type==='light')sync(o);else if(o.type==='led')rebuildLED(o);else rebuild(o);
+      if(o.type==='proj'){o.frust.material.color.setHex(o.color);sync(o);}else if(o.type==='light'||o.type==='fog')sync(o);else if(o.type==='led')rebuildLED(o);else rebuild(o);
       return o;
     });
     restoreMeasurements(s.measurements);
@@ -8456,12 +9195,14 @@ function applySceneData(raw){
       if(so.type==='proj')o=addProjector(PROJ_LIB.find(l=>l.name===so.params.model)||PROJ_LIB[PROJ_LIB.length-1]);
       else if(so.type==='surf')o=so.params.kind==='model'?addModelFromText(so.name,so.params.objText,so.params.unit,so.params.modelAssets):addSurface(so.params.kind,so.name);
       else if(so.type==='light')o=addStageLight(so.params.fixture);
+      else if(so.type==='fog')o=addFogMachine(so.params.machine);
       else o=addLED({name:so.name,pitch:so.params.pitch,nits:so.params.nits,w:so.params.w,h:so.params.h});
       if(!o)throw new Error('오브젝트를 만들지 못했습니다.');
       o.params={...so.params};o.name=so.name;o.visible=so.visible;o.mesh.visible=so.visible;o.locked=so.locked;o.groupId=so.groupId;o.cueKey=so.cueKey;
       if(o.type==='proj'){o.color=so.color;o.frust.material.color.setHex(so.color);sync(o);}
-      else if(o.type==='light')sync(o);else if(o.type==='led')rebuildLED(o);else rebuild(o);
+      else if(o.type==='light'||o.type==='fog')sync(o);else if(o.type==='led')rebuildLED(o);else rebuild(o);
     });
+    resetFog();if(activeFogMachines().length)prefillFog();
     restoreMeasurements(data.measurements);
     updateStage();syncShadowBtn();renderViews();select(null);updateLegend();syncSceneTitle();exposureSettled=false;
   }catch(err){
@@ -8521,6 +9262,8 @@ function initializeState(){
   catch(err){restoreError=err;}
   // 처음 온 사람은 간편 보기, 쓰던 사람은 상세 보기로 시작
   if(!ui.level){ui.level=rawSaved?'pro':'simple';saveUI();}
+  // 예전 버전에서 화질을 직접 골라 둔 사람은 그 화질을 이어서 씀
+  if(!ui.quality)setQuality(saved&&saved.stage.renderQuality!=='standard'?saved.stage.renderQuality:'auto');
   setDetailLevel(ui.level);
   if(location.hash.startsWith('#s=')){openSharedScene(location.hash.slice(3),!!rawSaved);return;}
   if(restoreError){
@@ -8588,13 +9331,13 @@ function drawInstallationSheet(){
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
   const text=(t,px,py,size=3.4,{weight=500,color=ink,align='left',base='alphabetic',max}={})=>{let s=size*mmPx;x.font=weight+' '+s+'px '+F;if(max){const w=x.measureText(t).width;if(w>max){s*=max/w;x.font=weight+' '+s+'px '+F;}}x.fillStyle=color;x.textAlign=align;x.textBaseline=base;x.fillText(t,px,py);return x.measureText(t).width;};
   const line=(pts,color=ink,width=.25,dash)=>{x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.strokeStyle=color;x.lineWidth=width*mmPx;x.setLineDash(dash?dash.map(v=>v*mmPx):[]);x.stroke();x.setLineDash([]);};
-  const margin=12*mmPx,tableW=128*mmPx,viewW=c.width-margin*2-tableW-9*mmPx,top=29*mmPx,projs=objects.filter(o=>o.type==='proj'&&o.visible),others=objects.filter(o=>o.visible&&(o.type==='surf'||o.type==='led')),lights=objects.filter(o=>o.visible&&o.type==='light');
+  const margin=12*mmPx,tableW=128*mmPx,viewW=c.width-margin*2-tableW-9*mmPx,top=29*mmPx,projs=objects.filter(o=>o.type==='proj'&&o.visible),others=objects.filter(o=>o.visible&&(o.type==='surf'||o.type==='led')),lights=objects.filter(o=>o.visible&&o.type==='light'),machines=objects.filter(o=>o.visible&&o.type==='fog');
   // 그릴 범위
   const b={x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity,y1:3},grow=(px,pz,py=0)=>{b.x0=Math.min(b.x0,px);b.x1=Math.max(b.x1,px);b.z0=Math.min(b.z0,pz);b.z1=Math.max(b.z1,pz);b.y1=Math.max(b.y1,py);};
   if(stage.floorOn||!objects.length){grow(-stage.stageW/2,-stage.stageD/2);grow(stage.stageW/2,stage.stageD/2);}
   if(stage.wallOn)planOutline(SYS_WALL).forEach(p=>grow(p[0],p[1],stage.wallH));
   others.forEach(o=>{const m=new THREE.Box3().setFromObject(o.mesh);planOutline(o).forEach(p=>grow(p[0],p[1],m.max.y));});
-  [...projs,...lights].forEach(o=>grow(o.params.x,o.params.z,o.params.y+.4));
+  [...projs,...lights,...machines].forEach(o=>grow(o.params.x,o.params.z,o.params.y+.4));
   const pad=1,spanX=b.x1-b.x0+pad*2,spanZ=b.z1-b.z0+pad*2,spanY=b.y1+.6,viewH=c.height-top-margin-20*mmPx;
   // 평면도는 객석이 아래, 측면도는 평면도와 같은 축척으로 아래에. 측면도의 가로는 무대 깊이
   const scales=[20,25,30,40,50,60,75,100,125,150,200,250,300,400,500,750,1000],fits=s=>{const k=mmPx*1000/s;return Math.max(spanX,spanZ)*k<=viewW&&(spanZ+spanY)*k<=viewH;},scale=scales.find(fits)||1000,k=mmPx*1000/scale;
@@ -8625,6 +9368,8 @@ function drawInstallationSheet(){
   if(stage.wallOn)solid(SYS_WALL,'벽 '+Math.round(stage.wallW*1000).toLocaleString()+' × '+Math.round(stage.wallH*1000).toLocaleString());
   others.forEach(o=>HUMAN_KINDS.includes(o.params.kind)?person(o):solid(o,o.name));
   lights.forEach((o,i)=>{const p=o.params,a=rad(p.yaw);x.beginPath();x.arc(X(p.x),Z(p.z),1.3*mmPx,0,7);x.fillStyle='#fff';x.fill();x.strokeStyle=ink;x.lineWidth=.25*mmPx;x.stroke();line([[X(p.x),Z(p.z)],[X(p.x)-Math.sin(a)*3.4*mmPx,Z(p.z)-Math.cos(a)*3.4*mmPx]],ink,.25);x.beginPath();x.arc(SX(p.z),SY(p.y),1.1*mmPx,0,7);x.stroke();text('L'+(i+1),X(p.x)+1.8*mmPx,Z(p.z)+.8*mmPx,2.1,{color:grey});});
+  machines.forEach((o,i)=>{const p=o.params,a=rad(p.yaw),[w,d,h]={hazer:[.42,.46,.37],fogger:[.26,.5,.28],lowfog:[.56,.7,.65]}[p.machine];x.save();x.translate(X(p.x),Z(p.z));x.rotate(-a);x.fillStyle='#fff';x.strokeStyle=ink;x.lineWidth=.25*mmPx;x.fillRect(-w*k/2,-d*k/2,w*k,d*k);x.strokeRect(-w*k/2,-d*k/2,w*k,d*k);x.restore();
+    const tip=[X(p.x)-Math.sin(a)*(d*k/2+3.6*mmPx),Z(p.z)-Math.cos(a)*(d*k/2+3.6*mmPx)];line([[X(p.x)-Math.sin(a)*d*k/2,Z(p.z)-Math.cos(a)*d*k/2],tip],ink,.25,[.9,.6]);x.strokeRect(SX(p.z)-d*k/2,SY(p.y+h),d*k,h*k);text('F'+(i+1),X(p.x)+Math.sin(a)*(d*k/2+2.4*mmPx),Z(p.z)+Math.cos(a)*(d*k/2+2.4*mmPx)+.8*mmPx,2.1,{color:grey,align:'center'});});
   const dimension=(ax,ay,bx,by,label,color,offset=0)=>{
     const dx=bx-ax,dy=by-ay,len=Math.hypot(dx,dy);if(len<6*mmPx)return;const nx=-dy/len*offset*mmPx,ny=dx/len*offset*mmPx,p=[ax+nx,ay+ny],q=[bx+nx,by+ny];line([p,q],color,.2);
     for(const e of [p,q]){x.beginPath();x.arc(e[0],e[1],.45*mmPx,0,7);x.fillStyle=color;x.fill();}
@@ -8665,6 +9410,7 @@ function drawInstallationSheet(){
   });drawInstallationSheet.cut=false;
   const leds=objects.filter(o=>o.type==='led'&&o.visible);if(leds.length&&room()){line([[tx,ty],[tx+tableW,ty]],pale,.3);ty+=5.6*mmPx;text('LED·TV',tx,ty,3.6,{weight:700});ty+=5.4*mmPx;leds.forEach(o=>{if(room())row(o.name.slice(0,16),Math.round(o.params.w*1000).toLocaleString()+' × '+Math.round(o.params.h*1000).toLocaleString()+', P'+o.params.pitch);});}
   if(lights.length&&room()){line([[tx,ty],[tx+tableW,ty]],pale,.3);ty+=5.6*mmPx;text('조명',tx,ty,3.6,{weight:700});ty+=5.4*mmPx;lights.forEach((o,i)=>{if(room())row('L'+(i+1)+' '+o.name.slice(0,12),'높이 '+Math.round(o.params.y*1000).toLocaleString()+', 조사각 '+Math.round(o.params.beamAngle)+'°');});}
+  if(machines.length&&room()){line([[tx,ty],[tx+tableW,ty]],pale,.3);ty+=5.6*mmPx;text('연무 장비',tx,ty,3.6,{weight:700});ty+=5.4*mmPx;machines.forEach((o,i)=>{if(room())row('F'+(i+1)+' '+o.name.slice(0,12),'좌우 '+(Math.round(o.params.x*1000)||0).toLocaleString()+', 앞뒤 '+(Math.round(o.params.z*1000)||0).toLocaleString()+', 높이 '+(Math.round(o.params.y*1000)||0).toLocaleString());});}
   text('수치는 공칭 사양으로 계산한 값입니다. 렌즈 공차(보통 ±5%)와 현장 실측을 확인한 뒤 설치하세요.',tx,c.height-margin-5.5*mmPx,2.4,{color:grey,max:tableW});
   text('Projector Simulator by Moon',tx,c.height-margin,2.8,{weight:600});
   line([[margin,c.height-margin+5*mmPx],[c.width-margin,c.height-margin+5*mmPx]],pale,.2);
@@ -8709,7 +9455,7 @@ async function renderStill(width,height,onProgress){
   const max=renderer.capabilities.maxTextureSize,k=Math.min(1,max/width,max/height);width=Math.round(width*k);height=Math.round(height*k);
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');
   if(!fx.ok){ctx.drawImage(renderer.domElement,0,0,width,height);return canvas;}
-  const level={...fxLevel(),samples:0,reflect:fxLevel().reflect||.5,ao:Math.max(8,fxLevel().ao)},set=createFxSet(width,height,level),out=new THREE.WebGLRenderTarget(width,height,{format:THREE.RGBAFormat,depthBuffer:false,stencilBuffer:false});
+  const base=FX_LEVELS.standard.steps>fxLevel().steps?FX_LEVELS.standard:fxLevel(),level={...base,samples:0},set=createFxSet(width,height,level),out=new THREE.WebGLRenderTarget(width,height,{format:THREE.RGBAFormat,depthBuffer:false,stencilBuffer:false});
   const samples=32,frame=()=>new Promise(r=>requestAnimationFrame(r)),saved={aspect:camera.aspect,fov:camera.fov};
   const withCamera=run=>{const grid=groundMesh.visible;groundMesh.visible=false;camera.aspect=width/height;camera.fov=50;camera.updateProjectionMatrix();try{run();}finally{groundMesh.visible=grid;camera.aspect=saved.aspect;camera.fov=saved.fov;camera.updateProjectionMatrix();}};   // 바닥 격자도 뺌
   try{
@@ -8756,6 +9502,8 @@ function reportText(){
   const leds=objects.filter(o=>o.type==='led');leds.forEach((o,i)=>{const p=o.params;lines.push('[LED'+(i+1)+'] '+o.name+', '+f(p.w)+' × '+f(p.h)+', 픽셀 간격 '+p.pitch+', '+Math.round(p.w*1000/p.pitch)+' × '+Math.round(p.h*1000/p.pitch)+' px, '+p.nits.toLocaleString()+' nit');});if(leds.length)lines.push('');
   const lights=objects.filter(o=>o.type==='light');
   if(lights.length){lines.push('무대 조명 (분위기 확인용, 위 밝기 수치에는 더하지 않음)');lights.forEach((o,i)=>{const p=o.params;lines.push('[L'+(i+1)+'] '+o.name+', 밝기 '+Math.round(p.intensity)+'%, '+p.color+', 조사각 '+Math.round(p.beamAngle)+'°, 좌우 '+f(p.x)+', 높이 '+f(p.y)+', 앞뒤 '+f(p.z)+(p.on?'':' (꺼짐)'));});lines.push('');}
+  const machines=objects.filter(o=>o.type==='fog');
+  if(machines.length){lines.push('연무 장비 (흐름은 근사이며 위 밝기 수치에는 넣지 않음)');machines.forEach((o,i)=>{const p=o.params;lines.push('[F'+(i+1)+'] '+o.name+', 분사량 '+Math.round(p.output)+'%, 세기 '+Math.round(p.speed)+'%, 좌우 '+f(p.x)+', 높이 '+f(p.y)+', 앞뒤 '+f(p.z)+', 회전 '+Number(p.yaw.toFixed(1))+'°'+(p.on?'':' (꺼짐)'));});lines.push('');}
   const surfs=objects.filter(o=>o.type==='surf');if(surfs.length)lines.push('벽·세트·사람 '+surfs.length+'개: '+surfs.map(s=>s.name).join(', '),'');
   if(measure.items.length)lines.push('치수선',...measurementReportLines(),'');
   lines.push('Projector Simulator by Moon, 기종 자료 '+SPEC_REVISION);return lines.join('\n');
@@ -8786,7 +9534,7 @@ function updateHUD(){
   else t=selectedObjects().some(placementLocked)?'잠긴 상태입니다.':'물건이나 화살표를 끌어 옮기고, 고리를 끌어 돌리세요.\n방향키: 100 mm, Shift는 1 m, Alt는 10 mm';
   if(hud.textContent!==t)hud.textContent=t;
   if(selected?.type==='led')updateLEDReadout(selected);
-  updateProjectorReadout();updateStageLightReadout();updateQualityReadout();updateLiveCaptureReadouts();
+  updateProjectorReadout();updateFogReadout();updateStageLightReadout();updateQualityReadout();updateLiveCaptureReadouts();
 }
 
 /* ---------- 빠른 설정 ----------
@@ -8945,7 +9693,7 @@ async function unpackText(code){
 /* 기본값과 같은 항목은 빼서 주소를 짧게 */
 function compactScene(){
   const data=JSON.parse(serialize()),trim=v=>typeof v==='number'?Number(v.toFixed(4)):v;
-  for(const k of Object.keys(data.stage))if(data.stage[k]===STAGE_DEFAULTS[k]&&k!=='venue')delete data.stage[k];
+  for(const k of Object.keys(data.stage))if(data.stage[k]===STAGE_DEFAULTS[k]&&k!=='venue'||k==='renderQuality')delete data.stage[k];
   data.objects.forEach(o=>{
     for(const k of Object.keys(o.params))o.params[k]=trim(o.params[k]);
     if(o.visible)delete o.visible;if(!o.locked)delete o.locked;if(!o.groupId)delete o.groupId;
@@ -9008,7 +9756,7 @@ function replaceScene(build){
   dismissStartCard();
   withSceneEdit(()=>{
     objects.slice().forEach(o=>{o.locked=false;removeObj(o);});
-    sceneGroups=[];lightingCues=[];measure.items=[];views=[];selectionSet.clear();selected=null;build();updateStage();selectionSet.clear();selected=null;
+    sceneGroups=[];lightingCues=[];measure.items=[];views=[];selectionSet.clear();selected=null;resetFog();build();updateStage();selectionSet.clear();selected=null;
   });
   restoreMeasurements({unit:measure.unit,items:[]});renderLightingCues();renderViews();syncSceneTitle();syncShadowBtn();exposureSettled=false;
   showPreset(homeView());
@@ -9073,7 +9821,7 @@ function openHelp(){
   section('화면 보기',touch?[['~한 손가락','돌려 보기'],['~두 손가락','옮기고 확대하기'],['~누르기','고르기']]:[['~끌기','돌려 보기'],['~오른쪽 버튼 끌기','옮겨 보기 (Shift와 끌기도 같음)'],['~휠','확대하고 축소하기'],[['1','~부터','9'],'저장한 시점 부르기']]);
   section('배치',touch?[['~고른 물건을 끌기','바닥을 따라 옮기기'],['~화살표, 고리 끌기','한 방향으로 옮기거나 돌리기'],['~숫자 이름을 좌우로 밀기','값을 조금씩 바꾸기']]:[['~물건 끌기','바닥을 따라 옮기기'],[['←','↑','↓','→'],'100 mm씩 옮기기 (Shift 1 m, Alt 10 mm)'],[['Page Up','Page Down'],'높이 바꾸기'],['W','고른 프로젝터를 벽에 맞추기'],['~숫자 이름을 좌우로 끌기','값을 조금씩 바꾸기']]);
   if(!touch)section('단축키',[[[mac,'Z'],'실행 취소'],[[mac,'D'],'복제'],['Delete','삭제'],[[mac,'~누르고 선택'],'여러 개 고르기'],['M','줄자'],['F','발표 화면'],['G','격자'],['/','프로젝터 찾기'],['Esc','선택 풀기']]);
-  section('자주 쓰는 말',[['~투사비','투사 거리 ÷ 화면 폭. 작을수록 가까이서 크게 쏩니다.'],['~렌즈 시프트','프로젝터를 기울이지 않고 화면만 옮기는 기능입니다.'],['~조도 (lux)','화면에 닿는 빛의 양입니다.'],['~휘도 (nit)','관객이 보는 화면의 밝기입니다.'],['~게인','스크린이 빛을 되돌려 보내는 정도입니다.'],['~겹침','여러 대의 화면을 이을 때 겹치는 부분입니다.']]);
+  section('자주 쓰는 말',[['~투사비','투사 거리 ÷ 화면 폭. 작을수록 가까이서 크게 쏩니다.'],['~렌즈 시프트','프로젝터를 기울이지 않고 화면만 옮기는 기능입니다.'],['~조도 (lux)','화면에 닿는 빛의 양입니다.'],['~휘도 (nit)','관객이 보는 화면의 밝기입니다.'],['~게인','스크린이 빛을 되돌려 보내는 정도입니다.'],['~겹침','여러 대의 화면을 이을 때 겹치는 부분입니다.'],['~헤이저','빛줄기가 보이도록 고르게 퍼뜨리는 옅은 연무입니다.'],['~포그, 로우포그','덩어리로 보이는 짙은 연기와, 차갑게 식혀 바닥에 깔리는 안개입니다.']]);
   helpBox.append(cols,note('거리, 화면 크기, 밝기는 제조사 공칭 사양으로 계산합니다. 실제 설치 전에는 현장에서 거리와 반사율을 확인하세요.'));
   openDialog(helpDialog);
 }
@@ -9101,7 +9849,7 @@ function updateLEDVideos(){
       if(s.hasRVFC){if(!s.frameReady)return;s.frameReady=false;}
       else if(s.live&&frame%2!==0)return;   // 프레임 알림이 없는 브라우저는 두 번에 한 번만
       o.mesh.material.map?.userData?.redraw?.();
-      if(frame%12===0)o._ledSerial=(o._ledSerial||0)+1;   // 주변에 번지는 색은 초당 몇 번만 갱신
+      o._ledFrame=(o._ledFrame||0)+1;if(!gpuTiles&&frame%12===0)o._ledSerial=(o._ledSerial||0)+1;   // 구형 기기에서는 번지는 색을 초당 몇 번만 갱신
     }
   });
 }
@@ -9116,7 +9864,7 @@ function loop(now=performance.now()){
   requestAnimationFrame(loop);
   if(!shouldRenderQualityFrame(now))return;
   stepLightingCue(now);stepCamAnim();stepOrbit(now);
-  pushUniforms();updateLEDVideos();frame++;
+  pushUniforms();updateLEDVideos();syncAtlasTarget();frame++;
   // 바뀐 것이 있을 때만 나머지를 갱신해서, 가만히 두면 CPU와 GPU가 쉽니다.
   const moved=!loopCamera.equals(camera.matrixWorld);
   if(moved||loopRevision!==viewRevision){
@@ -9126,7 +9874,7 @@ function loop(now=performance.now()){
     updateGizmo();updateProjViz();updateBeamOutlines();updateMeasureLabel();updatePlacementMarker();
     if(frame%6===0)updateHUD();else hudStale=true;
   }else if(hudStale||frame%40===0){hudStale=false;updateHUD();}
-  syncAtlasTarget();
+  if(selected?.type==='proj')updateFogProbe(now);
   countQualityRender(now,renderView(now));
 }
 
